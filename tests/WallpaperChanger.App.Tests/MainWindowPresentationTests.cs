@@ -92,7 +92,7 @@ public class MainWindowPresentationTests
         Assert.Contains("BrowseFolderCommand", panel);
         Assert.Contains("ImageCount", panel);
         Assert.Contains("ProposedImageFileName", panel);
-        Assert.Contains("IntervalValue", panel);
+        Assert.Contains("{Binding IntervalValue, UpdateSourceTrigger=PropertyChanged}", panel);
         Assert.Contains("NewProposalCommand", panel);
         Assert.Contains("ApplyNowCommand", panel);
         Assert.Contains("CanCreateProposal", panel);

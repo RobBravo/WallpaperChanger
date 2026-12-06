@@ -4,7 +4,7 @@
 
 ### Fondos de pantalla independientes para cada monitor en Windows 11
 
-**.NET 8** · **Windows 11** · **WPF**
+**.NET 10** · **Windows 11** · **WPF**
 
 </div>
 
@@ -24,8 +24,8 @@
 ## Requisitos
 
 - Windows 11.
-- .NET SDK 8.0 o superior para compilar desde código fuente.
-- Visual Studio 2022 con la carga de trabajo **Desarrollo de escritorio con .NET**.
+- .NET SDK 10.0 o superior para compilar desde código fuente.
+- Visual Studio 2026 con la carga de trabajo **Desarrollo de escritorio con .NET**.
 - Una o más carpetas que contengan archivos `.jpg`, `.jpeg`, `.png` o `.bmp`.
 
 ## Instalación
@@ -37,7 +37,7 @@ dotnet restore
 dotnet build
 ```
 
-Abre `WallpaperChanger.sln` en Visual Studio 2022 y presiona **F5** para iniciar la aplicación.
+Abre `WallpaperChanger.sln` en Visual Studio 2026 y presiona **F5** para iniciar la aplicación.
 
 ## Crear el instalador
 
@@ -59,11 +59,11 @@ El instalador resultante se encuentra en `artifacts\installer\WallpaperChanger-S
 
 ## Configuración por monitor
 
-1. Abre la ventana desde el ícono de bandeja.
+1. Abre la aplicación desde el menú Inicio o desde el ícono de bandeja. Si ya está en ejecución, se muestra la ventana existente.
 2. Selecciona un monitor en el panel visual y configura su carpeta. La selección se recuerda en `%LocalAppData%\WallpaperChanger\ui-state.json` mientras el monitor siga conectado.
 3. Indica el intervalo y su unidad: minutos, horas o días.
 4. Pulsa **Aplicar ahora** para establecer una imagen de inmediato.
-5. Cierra la ventana; la aplicación sigue funcionando desde la bandeja.
+5. Cierra la ventana; los cambios se guardan automáticamente y la aplicación sigue funcionando desde la bandeja.
 
 También puedes usar el teclado: presiona **Tab** para llevar el foco al panel de monitores, usa las flechas para cambiar de pantalla y **Entrar** o **Espacio** para seleccionar la pantalla enfocada. La tarjeta seleccionada muestra el texto **Selected**, además de su borde, para no depender solo del color.
 
@@ -75,7 +75,7 @@ Cada monitor conserva su propia configuración, próxima ejecución y estado de 
 
 ## Persistencia e inicio automático
 
-La configuración de fondos se guarda por usuario en `%LocalAppData%\WallpaperChanger\settings.json`; la selección del tablero se guarda por separado en `%LocalAppData%\WallpaperChanger\ui-state.json`. El inicio automático se registra en la clave `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, sin requerir privilegios de administrador.
+La configuración de fondos se guarda por usuario en `%LocalAppData%\WallpaperChanger\settings.json`; la selección del tablero se guarda por separado en `%LocalAppData%\WallpaperChanger\ui-state.json`. El inicio automático se registra en la clave `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, sin requerir privilegios de administrador; en ese caso la aplicación inicia en la bandeja, sin mostrar la ventana.
 
 ## Arquitectura
 

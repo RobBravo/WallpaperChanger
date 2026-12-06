@@ -30,6 +30,8 @@ public sealed class MainViewModel : ObservableObject
     private readonly SemaphoreSlim saveGate = new(1, 1);
     private readonly SemaphoreSlim uiStateSaveGate = new(1, 1);
     private readonly SemaphoreSlim snapshotApplyGate = new(1, 1);
+    private readonly TimeSpan saveDelay;
+    private int editVersion;
     private string? statusMessage;
     private bool isStatusError;
     private VirtualMonitorViewModel? selectedVirtualMonitor;
@@ -41,7 +43,8 @@ public sealed class MainViewModel : ObservableObject
         IWallpaperService wallpaperService,
         Func<WallpaperMonitorProfile, IImagePicker> imagePickerFactory,
         IFolderPicker folderPicker,
-        IUiStateStore? uiStateStore = null)
+        IUiStateStore? uiStateStore = null,
+        TimeSpan? saveDelay = null)
     {
         this.settingsStore = settingsStore;
         this.monitorRegistry = monitorRegistry;
@@ -49,6 +52,7 @@ public sealed class MainViewModel : ObservableObject
         this.imagePickerFactory = imagePickerFactory;
         this.folderPicker = folderPicker;
         this.uiStateStore = uiStateStore;
+        this.saveDelay = saveDelay ?? TimeSpan.FromMilliseconds(500);
         NewProposalCommand = new RelayCommand(NewProposalForSelectedMonitor);
     }
 
@@ -463,6 +467,35 @@ public sealed class MainViewModel : ObservableObject
     internal void Reschedule(MonitorRowViewModel row)
     {
         row.ScheduleNextRun();
+        _ = SaveAfterEditsAsync();
+    }
+
+    // Waits for a pause in the edits so that typing a path writes the settings file only once.
+    private async Task SaveAfterEditsAsync()
+    {
+        var version = Interlocked.Increment(ref editVersion);
+        await Task.Delay(saveDelay);
+        if (version != Volatile.Read(ref editVersion))
+        {
+            return;
+        }
+
+        try
+        {
+            await snapshotApplyGate.WaitAsync();
+            try
+            {
+                await SaveAsync();
+            }
+            finally
+            {
+                snapshotApplyGate.Release();
+            }
+        }
+        catch (Exception exception)
+        {
+            ReportError(exception);
+        }
     }
 
     internal void ReportError(Exception exception)

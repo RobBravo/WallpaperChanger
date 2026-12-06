@@ -5,7 +5,18 @@ namespace WallpaperChanger.App.Tests;
 
 internal static class WpfTestHost
 {
+    // WPF shares static state between UI threads and the application only ever has one, so run one at a time.
+    private static readonly object UiThreadLock = new();
+
     public static void Run(Func<Task> test)
+    {
+        lock (UiThreadLock)
+        {
+            RunOnUiThread(test);
+        }
+    }
+
+    private static void RunOnUiThread(Func<Task> test)
     {
         Exception? failure = null;
         var thread = new Thread(() =>

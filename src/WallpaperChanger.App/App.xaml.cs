@@ -11,6 +11,7 @@ namespace WallpaperChanger.App;
 
 public partial class App : System.Windows.Application
 {
+    private SingleInstance? singleInstance;
     private MainViewModel? viewModel;
     private TrayIconService? trayIconService;
     private WallpaperRotationService? rotationService;
@@ -21,6 +22,19 @@ public partial class App : System.Windows.Application
         SetThreadDpiAwarenessContext(new IntPtr(-4));
 
         base.OnStartup(e);
+
+        var isBackgroundStart = StartupService.IsBackgroundStart(e.Args);
+        singleInstance = new SingleInstance("WallpaperChanger.Activate");
+        if (!singleInstance.IsPrimary)
+        {
+            if (!isBackgroundStart)
+            {
+                singleInstance.RequestActivation();
+            }
+
+            Shutdown();
+            return;
+        }
 
         var executablePath = Environment.ProcessPath ?? throw new InvalidOperationException("Unable to determine the application path.");
         var startupService = new StartupService(new CurrentUserRunKeyWriter(), "WallpaperChanger", executablePath);
@@ -80,6 +94,13 @@ public partial class App : System.Windows.Application
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
+
+        if (!isBackgroundStart)
+        {
+            ShowMainWindow();
+        }
+
+        singleInstance.OnActivationRequested(() => Dispatcher.InvokeAsync(ShowMainWindow));
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -91,6 +112,9 @@ public partial class App : System.Windows.Application
 
         trayIconService?.Dispose();
         trayIconService = null;
+
+        singleInstance?.Dispose();
+        singleInstance = null;
 
         base.OnExit(e);
     }
