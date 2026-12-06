@@ -11,7 +11,7 @@ public class MainWindowPresentationTests
         var repositoryRoot = FindRepositoryRoot();
         var window = XDocument.Load(Path.Combine(repositoryRoot, "src", "WallpaperChanger.App", "MainWindow.xaml"));
 
-        Assert.Equal("WalpaperChangeer - La mejor forma de gestionar tus fondos de escritorio", window.Root?.Attribute("Title")?.Value);
+        Assert.Equal("WallpaperChanger - La mejor forma de gestionar tus fondos de escritorio", window.Root?.Attribute("Title")?.Value);
         Assert.Equal("Maximized", window.Root?.Attribute("WindowState")?.Value);
     }
 
@@ -52,12 +52,13 @@ public class MainWindowPresentationTests
         var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
 
         var image = Assert.Single(canvas.Descendants(presentation + "Image"));
-        Assert.Equal("PreviewImageFailed", image.Attribute("ImageFailed")?.Value);
+        Assert.Contains(image.Attributes(), attribute => attribute.Name.LocalName == "PreviewImage.Path");
 
         var fallback = Assert.Single(
             canvas.Descendants(presentation + "TextBlock"),
             element => element.Attribute(x + "Name")?.Value == "PreviewFallback");
         Assert.Equal("No preview available", fallback.Attribute("Text")?.Value);
+        Assert.Contains("Source, ElementName=PreviewImage", fallback.ToString());
     }
 
     [Fact]
@@ -97,9 +98,7 @@ public class MainWindowPresentationTests
         Assert.Contains("CanCreateProposal", panel);
         Assert.Contains("CanApplyProposal", panel);
         Assert.Contains("ProposalActionExplanation", panel);
-        var panelCodeBehind = File.ReadAllText(Path.ChangeExtension(panelPath, ".xaml.cs"));
-        Assert.Contains("BitmapCacheOption.OnLoad", panelCodeBehind);
-        Assert.Contains("BitmapCreateOptions.IgnoreImageCache", panelCodeBehind);
+        Assert.Contains("PreviewImage.Path=\"{Binding ProposedImagePath}\"", panel);
     }
 
     [Fact]
@@ -129,8 +128,24 @@ public class MainWindowPresentationTests
 
         var image = Assert.Single(canvas.Descendants(presentation + "Image"));
 
-        Assert.Equal("{Binding PreviewImagePath, NotifyOnTargetUpdated=True}", image.Attribute("Source")?.Value);
+        var path = Assert.Single(image.Attributes(), attribute => attribute.Name.LocalName == "PreviewImage.Path");
+        Assert.Equal("{Binding PreviewImagePath}", path.Value);
+        Assert.Null(image.Attribute("Source"));
         Assert.Empty(canvas.Descendants(presentation + "PriorityBinding"));
+    }
+
+    [Fact]
+    public void Status_message_uses_the_error_color_only_for_errors()
+    {
+        var window = XDocument.Load(Path.Combine(FindRepositoryRoot(), "src", "WallpaperChanger.App", "MainWindow.xaml"));
+        var presentation = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml/presentation");
+
+        var status = Assert.Single(
+            window.Descendants(presentation + "TextBlock"),
+            element => element.Attribute("Text")?.Value == "{Binding StatusMessage}");
+        Assert.Null(status.Attribute("Foreground"));
+        var trigger = Assert.Single(status.Descendants(presentation + "DataTrigger"));
+        Assert.Equal("{Binding IsStatusError}", trigger.Attribute("Binding")?.Value);
     }
 
     private static string FindRepositoryRoot()

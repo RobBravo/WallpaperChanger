@@ -1,4 +1,6 @@
+using WallpaperChanger.App.ViewModels;
 using WallpaperChanger.App.Views;
+using WallpaperChanger.Core.Models;
 using Xunit;
 
 namespace WallpaperChanger.App.Tests;
@@ -54,5 +56,30 @@ public class MonitorCanvasLayoutTests
         Assert.Equal(75, bounds.Y, 6);
         Assert.Equal(300, bounds.Width, 6);
         Assert.Equal(150, bounds.Height, 6);
+    }
+
+    [Fact]
+    public void Panel_keeps_each_card_inside_its_monitor_bounds()
+    {
+        WpfTestHost.Run(() =>
+        {
+            var monitor = new VirtualMonitorViewModel(
+                new MonitorDescriptor("m", "m", 0, 0, 1920, 1080, true), 0.5, 0, 0.5, 1, layoutAspectRatio: 2);
+            var card = new GreedyElement { DataContext = monitor };
+            var panel = new MonitorLayoutPanel();
+            panel.Children.Add(card);
+
+            panel.Measure(new System.Windows.Size(800, 800));
+            panel.Arrange(new System.Windows.Rect(0, 0, 800, 800));
+
+            Assert.Equal(400, card.ActualWidth, 6);
+            Assert.Equal(400, card.ActualHeight, 6);
+            return Task.CompletedTask;
+        });
+    }
+
+    private sealed class GreedyElement : System.Windows.FrameworkElement
+    {
+        protected override System.Windows.Size MeasureOverride(System.Windows.Size availableSize) => availableSize;
     }
 }

@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Imaging;
 using WallpaperChanger.App.Services;
+using WallpaperChanger.Core.Abstractions;
 using WallpaperChanger.Core.Models;
 using Xunit;
 
@@ -35,6 +36,25 @@ public sealed class CompositeWallpaperRendererTests : IDisposable
         Assert.Equal(Color.Red.ToArgb(), bitmap.GetPixel(0, 50).ToArgb());
         Assert.Equal(Color.Black.ToArgb(), bitmap.GetPixel(125, 50).ToArgb());
         Assert.Equal(Color.Blue.ToArgb(), bitmap.GetPixel(150, 50).ToArgb());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Render_identifies_the_monitor_whose_image_cannot_be_read(bool fileExists)
+    {
+        var imagePath = Path.Combine(temporaryDirectory, "broken.jpg");
+        if (fileExists)
+        {
+            File.WriteAllText(imagePath, "not an image");
+        }
+
+        var exception = Assert.Throws<UnreadableImageException>(() => new CompositeWallpaperRenderer().Render(
+            new[] { new MonitorDescriptor("main", "DISPLAY1", 0, 0, 100, 100, true) },
+            new Dictionary<string, string> { ["main"] = imagePath }));
+
+        Assert.Equal("main", exception.MonitorId);
+        Assert.Equal(imagePath, exception.ImagePath);
     }
 
     [Fact]

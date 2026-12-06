@@ -32,6 +32,36 @@ public class ShuffleBagImagePickerTests
         Assert.Equal(peeked, picked);
     }
 
+    [Fact]
+    public void Restored_bag_finishes_its_round_before_repeating()
+    {
+        var images = new[] { "a.jpg", "b.jpg", "c.jpg", "d.jpg" };
+        var picker = new ShuffleBagImagePicker(new Random(1), new[] { "c.jpg", "a.jpg" });
+
+        Assert.Equal("a.jpg", picker.PickNext(images));
+        Assert.Equal("c.jpg", picker.PickNext(images));
+        Assert.Empty(picker.RemainingImages);
+    }
+
+    [Fact]
+    public void Restored_bag_drops_images_that_left_the_folder()
+    {
+        var picker = new ShuffleBagImagePicker(new Random(1), new[] { "a.jpg", "deleted.jpg" });
+
+        Assert.Equal("a.jpg", picker.PickNext(new[] { "a.jpg", "b.jpg" }));
+        Assert.Empty(picker.RemainingImages);
+    }
+
+    [Fact]
+    public void Restored_bag_starts_a_new_round_when_the_folder_has_none_of_its_images()
+    {
+        var picker = new ShuffleBagImagePicker(new Random(1), new[] { "old.jpg" });
+
+        picker.PickNext(new[] { "a.jpg", "b.jpg", "c.jpg" });
+
+        Assert.Equal(2, picker.RemainingImages.Count);
+    }
+
     private sealed class FixedRandom : Random
     {
         private readonly Queue<int> _values;

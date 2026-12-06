@@ -39,24 +39,8 @@
                                 CornerRadius="6">
                             <Grid>
                                 <Image x:Name="PreviewImage"
-                                        Source="{Binding PreviewImagePath, NotifyOnTargetUpdated=True}"
-                                        Stretch="Uniform"
-                                        ImageFailed="PreviewImageFailed"
-                                        TargetUpdated="PreviewImageSourceUpdated">
-                                    <Image.Style>
-                                        <Style TargetType="Image">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Source, ElementName=PreviewImage}" Value="{x:Null}">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding (local:MonitorCanvasView.PreviewLoadFailed), ElementName=PreviewImage}" Value="True">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Image.Style>
-                                </Image>
+                                       local:PreviewImage.Path="{Binding PreviewImagePath}"
+                                       Stretch="Uniform" />
                                 <TextBlock x:Name="PreviewFallback"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"
@@ -67,9 +51,6 @@
                                             <Setter Property="Visibility" Value="Collapsed" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding Source, ElementName=PreviewImage}" Value="{x:Null}">
-                                                    <Setter Property="Visibility" Value="Visible" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding (local:MonitorCanvasView.PreviewLoadFailed), ElementName=PreviewImage}" Value="True">
                                                     <Setter Property="Visibility" Value="Visible" />
                                                 </DataTrigger>
                                             </Style.Triggers>
@@ -88,7 +69,7 @@
                                         </Style>
                                     </Rectangle.Style>
                                  </Rectangle>
-                                 <Rectangle IsHitTestVisible="False" Stroke="#111827" StrokeThickness="3" StrokeDashArray="2,2" Visibility="Collapsed">
+                                 <Rectangle IsHitTestVisible="False" Stroke="#111827" StrokeThickness="3" StrokeDashArray="2,2">
                                      <Rectangle.Style>
                                          <Style TargetType="Rectangle">
                                              <Setter Property="Visibility" Value="Collapsed" />
@@ -102,7 +83,7 @@
                                  </Rectangle>
                                  <Border VerticalAlignment="Bottom" Background="#CC0F172A" Padding="8,4">
                                      <StackPanel>
-                                         <TextBlock Foreground="White" FontWeight="SemiBold" Text="{Binding MonitorId}" />
+                                         <TextBlock Foreground="White" FontWeight="SemiBold" Text="{Binding MonitorId}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Foreground="White">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
@@ -115,7 +96,7 @@
                                                 </Style>
                                             </TextBlock.Style>
                                          </TextBlock>
-                                         <TextBlock FontWeight="Bold" Foreground="White" Text="Selected" Visibility="Collapsed">
+                                         <TextBlock FontWeight="Bold" Foreground="White" Text="Selected">
                                              <TextBlock.Style>
                                                  <Style TargetType="TextBlock">
                                                      <Setter Property="Visibility" Value="Collapsed" />

@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using WallpaperChanger.App.ViewModels;
 using WpfPanel = System.Windows.Controls.Panel;
 using WpfSize = System.Windows.Size;
@@ -21,12 +20,6 @@ public partial class MonitorCanvasView : System.Windows.Controls.UserControl
         typeof(MonitorCanvasView),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
 
-    public static readonly DependencyProperty PreviewLoadFailedProperty = DependencyProperty.RegisterAttached(
-        "PreviewLoadFailed",
-        typeof(bool),
-        typeof(MonitorCanvasView),
-        new PropertyMetadata(false));
-
     public MonitorCanvasView()
     {
         InitializeComponent();
@@ -43,37 +36,6 @@ public partial class MonitorCanvasView : System.Windows.Controls.UserControl
         get => (VirtualMonitorViewModel?)GetValue(SelectedMonitorProperty);
         set => SetValue(SelectedMonitorProperty, value);
     }
-
-    private void PreviewImageFailed(object sender, ExceptionRoutedEventArgs e)
-    {
-        if (sender is not System.Windows.Controls.Image image)
-        {
-            return;
-        }
-
-        MarkPreviewLoadFailed(image);
-        e.Handled = true;
-    }
-
-    private void PreviewImageSourceUpdated(object sender, DataTransferEventArgs e)
-    {
-        ResetPreviewLoadFailed((DependencyObject)sender);
-    }
-
-    public static bool GetPreviewLoadFailed(DependencyObject target)
-    {
-        return (bool)target.GetValue(PreviewLoadFailedProperty);
-    }
-
-    public static void MarkPreviewLoadFailed(DependencyObject target)
-    {
-        target.SetValue(PreviewLoadFailedProperty, true);
-    }
-
-    public static void ResetPreviewLoadFailed(DependencyObject target)
-    {
-        target.SetValue(PreviewLoadFailedProperty, false);
-    }
 }
 
 public sealed class MonitorLayoutPanel : WpfPanel
@@ -82,7 +44,10 @@ public sealed class MonitorLayoutPanel : WpfPanel
     {
         foreach (UIElement child in InternalChildren)
         {
-            child.Measure(availableSize);
+            var bounds = child is FrameworkElement { DataContext: VirtualMonitorViewModel monitor }
+                ? CalculateBounds(availableSize, monitor)
+                : Rect.Empty;
+            child.Measure(bounds.IsEmpty ? new WpfSize() : bounds.Size);
         }
 
         return new WpfSize();
@@ -94,17 +59,22 @@ public sealed class MonitorLayoutPanel : WpfPanel
         {
             if (child is FrameworkElement { DataContext: VirtualMonitorViewModel monitor })
             {
-                child.Arrange(MonitorCanvasLayout.CalculateBounds(
-                    finalSize,
-                    monitor.LayoutAspectRatio,
-                    monitor.NormalizedLeft,
-                    monitor.NormalizedTop,
-                    monitor.NormalizedWidth,
-                    monitor.NormalizedHeight));
+                child.Arrange(CalculateBounds(finalSize, monitor));
             }
         }
 
         return finalSize;
+    }
+
+    private static Rect CalculateBounds(WpfSize size, VirtualMonitorViewModel monitor)
+    {
+        return MonitorCanvasLayout.CalculateBounds(
+            size,
+            monitor.LayoutAspectRatio,
+            monitor.NormalizedLeft,
+            monitor.NormalizedTop,
+            monitor.NormalizedWidth,
+            monitor.NormalizedHeight);
     }
 }
 
