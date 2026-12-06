@@ -18,6 +18,7 @@ public interface IFolderPicker
 
 public sealed class MainViewModel : ObservableObject
 {
+    private const int MaxUnreadableImagesPerApply = 5;
     private readonly ISettingsStore settingsStore;
     private readonly IMonitorRegistry monitorRegistry;
     private readonly IWallpaperService wallpaperService;
@@ -30,6 +31,7 @@ public sealed class MainViewModel : ObservableObject
     private readonly SemaphoreSlim uiStateSaveGate = new(1, 1);
     private readonly SemaphoreSlim snapshotApplyGate = new(1, 1);
     private string? statusMessage;
+    private bool isStatusError;
     private VirtualMonitorViewModel? selectedVirtualMonitor;
     private MonitorRowViewModel? selectedMonitorRow;
 
@@ -83,6 +85,12 @@ public sealed class MainViewModel : ObservableObject
     {
         get => statusMessage;
         private set => SetProperty(ref statusMessage, value);
+    }
+
+    public bool IsStatusError
+    {
+        get => isStatusError;
+        private set => SetProperty(ref isStatusError, value);
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
@@ -142,7 +150,7 @@ public sealed class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             savedProfiles = Array.Empty<WallpaperMonitorProfile>();
-            SetStatusMessage($"Wallpaper settings could not be loaded: {ex.Message}");
+            SetStatusMessage($"Wallpaper settings could not be loaded: {ex.Message}", isError: true);
         }
         savedProfilesById.Clear();
 
@@ -166,7 +174,7 @@ public sealed class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             monitors = Array.Empty<MonitorDescriptor>();
-            SetStatusMessage($"Wallpaper monitors could not be detected: {ex.Message}");
+            SetStatusMessage($"Wallpaper monitors could not be detected: {ex.Message}", isError: true);
         }
 
         UpdateVirtualMonitors(monitors, selectedMonitorId);
@@ -283,9 +291,28 @@ public sealed class MainViewModel : ObservableObject
             .Where(monitor => !string.IsNullOrWhiteSpace(monitor.CurrentImagePath))
             .ToDictionary(monitor => monitor.MonitorId, monitor => monitor.CurrentImagePath!, StringComparer.OrdinalIgnoreCase);
 
-        return snapshot.Count == 0
-            ? Task.CompletedTask
-            : wallpaperService.ApplyAsync(snapshot, cancellationToken);
+        return ApplySnapshotAsync(snapshot, targetMonitorId: null, cancellationToken);
+    }
+
+    // Leaves out other monitors whose image is unreadable, so that one lost file cannot stop every rotation.
+    private async Task ApplySnapshotAsync(
+        Dictionary<string, string> snapshot,
+        string? targetMonitorId,
+        CancellationToken cancellationToken)
+    {
+        while (snapshot.Count > 0)
+        {
+            try
+            {
+                await wallpaperService.ApplyAsync(snapshot, cancellationToken);
+                return;
+            }
+            catch (UnreadableImageException exception) when (
+                !string.Equals(exception.MonitorId, targetMonitorId, StringComparison.OrdinalIgnoreCase)
+                && snapshot.Remove(exception.MonitorId))
+            {
+            }
+        }
     }
 
     private Task SaveAsync(CancellationToken cancellationToken = default)
@@ -360,7 +387,7 @@ public sealed class MainViewModel : ObservableObject
 
         if (reportStatus)
         {
-            SetStatusMessage(row.ProposalStatus);
+            SetStatusMessage(row.ProposalStatus, isError: imagePaths.Length == 0);
         }
     }
 
@@ -368,7 +395,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (SelectedVirtualMonitor is null)
         {
-            SetStatusMessage("No monitor is available; connect a monitor and try again.");
+            SetStatusMessage("No monitor is available; connect a monitor and try again.", isError: true);
             return;
         }
 
@@ -386,7 +413,7 @@ public sealed class MainViewModel : ObservableObject
         {
             row.SetProposal(null, 0, $"Folder not found for {row.MonitorId}.");
             SetVirtualMonitorProposal(row, null);
-            SetStatusMessage(row.ProposalStatus);
+            SetStatusMessage(row.ProposalStatus, isError: true);
             return;
         }
 
@@ -394,7 +421,7 @@ public sealed class MainViewModel : ObservableObject
         {
             row.SetProposal(null, 0, $"No images found in {row.FolderPath}.");
             SetVirtualMonitorProposal(row, null);
-            SetStatusMessage(row.ProposalStatus);
+            SetStatusMessage(row.ProposalStatus, isError: true);
             return;
         }
 
@@ -440,7 +467,7 @@ public sealed class MainViewModel : ObservableObject
 
     internal void ReportError(Exception exception)
     {
-        SetStatusMessage(exception.Message);
+        SetStatusMessage(exception.Message, isError: true);
     }
 
     internal async Task<bool> ApplyNowAsync(
@@ -451,7 +478,7 @@ public sealed class MainViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(row.FolderPath) || !Directory.Exists(row.FolderPath))
         {
             row.RestoreNextRun(DateTimeOffset.MaxValue);
-            SetStatusMessage($"Folder not found for {row.MonitorId}.");
+            SetStatusMessage($"Folder not found for {row.MonitorId}.", isError: true);
             return false;
         }
 
@@ -463,7 +490,7 @@ public sealed class MainViewModel : ObservableObject
         if (imagePaths.Length == 0)
         {
             row.RestoreNextRun(DateTimeOffset.MaxValue);
-            SetStatusMessage($"No images found in {row.FolderPath}.");
+            SetStatusMessage($"No images found in {row.FolderPath}.", isError: true);
             return false;
         }
 
@@ -476,16 +503,31 @@ public sealed class MainViewModel : ObservableObject
             var snapshot = Monitors
                 .Where(monitor => !string.IsNullOrWhiteSpace(monitor.CurrentImagePath))
                 .ToDictionary(monitor => monitor.MonitorId, monitor => monitor.CurrentImagePath!, StringComparer.OrdinalIgnoreCase);
-            snapshot[row.MonitorId] = chosenImage;
+            var attemptsLeft = Math.Min(MaxUnreadableImagesPerApply, imagePaths.Length);
+            while (true)
+            {
+                snapshot[row.MonitorId] = chosenImage;
 
-            try
-            {
-                await wallpaperService.ApplyAsync(snapshot, cancellationToken);
-            }
-            catch (Exception exception)
-            {
-                SetStatusMessage(exception.Message);
-                throw;
+                try
+                {
+                    await ApplySnapshotAsync(snapshot, row.MonitorId, cancellationToken);
+                    break;
+                }
+                catch (Exception exception)
+                {
+                    if (exception is UnreadableImageException && !isProposal)
+                    {
+                        row.ConsumeNextImage(imagePaths);
+                        if (--attemptsLeft > 0)
+                        {
+                            chosenImage = row.PeekNextImage(imagePaths);
+                            continue;
+                        }
+                    }
+
+                    SetStatusMessage(exception.Message, isError: true);
+                    throw;
+                }
             }
 
             row.CurrentImagePath = chosenImage;
@@ -516,16 +558,22 @@ public sealed class MainViewModel : ObservableObject
         return true;
     }
 
-    private void SetStatusMessage(string message)
+    private void SetStatusMessage(string message, bool isError = false)
     {
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher is null || dispatcher.CheckAccess())
         {
-            StatusMessage = message;
+            Update();
             return;
         }
 
-        dispatcher.Invoke(() => StatusMessage = message);
+        dispatcher.Invoke(Update);
+
+        void Update()
+        {
+            IsStatusError = isError;
+            StatusMessage = message;
+        }
     }
 
     internal static bool IsImageFile(string path)

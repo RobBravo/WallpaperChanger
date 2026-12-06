@@ -7,7 +7,8 @@ public sealed class ShuffleBagImagePicker : IImagePicker
     private readonly Random _random;
     private readonly StringComparer _comparer = StringComparer.OrdinalIgnoreCase;
     private readonly List<string> _remaining = new();
-    private HashSet<string> _currentSet = new(StringComparer.OrdinalIgnoreCase);
+    // Null while a restored bag has not yet been matched against its folder.
+    private HashSet<string>? _currentSet;
     private string? _lastPickedImage;
 
     public ShuffleBagImagePicker(Random random)
@@ -22,7 +23,6 @@ public sealed class ShuffleBagImagePicker : IImagePicker
         if (remainingImages is { Count: > 0 })
         {
             _remaining.AddRange(remainingImages.Where(path => !string.IsNullOrWhiteSpace(path)));
-            _currentSet = new HashSet<string>(_remaining, _comparer);
         }
     }
 
@@ -51,6 +51,12 @@ public sealed class ShuffleBagImagePicker : IImagePicker
         }
 
         var nextSet = new HashSet<string>(uniqueImages, _comparer);
+        if (_currentSet is null)
+        {
+            _remaining.RemoveAll(path => !nextSet.Contains(path));
+            _currentSet = nextSet;
+        }
+
         if (_remaining.Count == 0 || !_currentSet.SetEquals(nextSet))
         {
             Reload(uniqueImages, nextSet);
