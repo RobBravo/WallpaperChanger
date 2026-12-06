@@ -9,6 +9,7 @@ public interface IRunKeyWriter
 
 public sealed class StartupService
 {
+    private const string BackgroundArgument = "--background";
     private readonly IRunKeyWriter runKeyWriter;
     private readonly string applicationName;
     private readonly string executablePath;
@@ -20,9 +21,14 @@ public sealed class StartupService
         this.executablePath = executablePath;
     }
 
+    public static bool IsBackgroundStart(IEnumerable<string> arguments)
+    {
+        return arguments.Contains(BackgroundArgument, StringComparer.OrdinalIgnoreCase);
+    }
+
     public void EnsureRegistered()
     {
-        runKeyWriter.SetValue(applicationName, $"\"{executablePath}\"");
+        runKeyWriter.SetValue(applicationName, $"\"{executablePath}\" {BackgroundArgument}");
     }
 }
 

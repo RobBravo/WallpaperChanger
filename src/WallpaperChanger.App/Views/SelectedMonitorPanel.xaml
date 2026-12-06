@@ -20,7 +20,7 @@
 
                 <TextBlock FontWeight="SemiBold" Text="Interval" />
                 <StackPanel Margin="0,4,0,12" Orientation="Horizontal">
-                    <TextBox Width="72" Text="{Binding IntervalValue, UpdateSourceTrigger=LostFocus}" />
+                    <TextBox Width="72" Text="{Binding IntervalValue, UpdateSourceTrigger=PropertyChanged}" />
                     <ComboBox Width="108" Margin="8,0,0,0" ItemsSource="{Binding IntervalUnits}" SelectedItem="{Binding IntervalUnit, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
 

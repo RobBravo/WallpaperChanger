@@ -6,7 +6,7 @@ namespace WallpaperChanger.App.Tests;
 public class StartupServiceTests
 {
     [Fact]
-    public void Registers_the_application_in_the_run_key_with_a_quoted_executable_path()
+    public void Registers_the_application_in_the_run_key_to_start_in_the_background()
     {
         var writer = new FakeRunKeyWriter();
         var service = new StartupService(writer, "WallpaperChanger", @"C:\Apps\WallpaperChanger.exe");
@@ -14,7 +14,17 @@ public class StartupServiceTests
         service.EnsureRegistered();
 
         Assert.NotNull(writer.LastValue);
-        Assert.Equal(("WallpaperChanger", @"""C:\Apps\WallpaperChanger.exe"""), writer.LastValue.Value);
+        Assert.Equal(("WallpaperChanger", @"""C:\Apps\WallpaperChanger.exe"" --background"), writer.LastValue.Value);
+    }
+
+    [Theory]
+    [InlineData(true, "--background")]
+    [InlineData(true, "--BACKGROUND")]
+    [InlineData(false)]
+    [InlineData(false, "other")]
+    public void Recognizes_a_background_start(bool expected, params string[] arguments)
+    {
+        Assert.Equal(expected, StartupService.IsBackgroundStart(arguments));
     }
 
     private sealed class FakeRunKeyWriter : IRunKeyWriter
