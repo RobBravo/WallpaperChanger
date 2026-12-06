@@ -64,10 +64,12 @@ public partial class App : System.Windows.Application
         viewModel = new MainViewModel(
             new JsonSettingsStore(settingsPath),
             monitorRegistry,
-            new CompositeWallpaperService(
-                monitorRegistry,
-                new CompositeWallpaperRenderer(),
-                new SystemWallpaperGateway()),
+            new PerMonitorWallpaperService(
+                new DesktopWallpaperGateway(),
+                new CompositeWallpaperService(
+                    monitorRegistry,
+                    new CompositeWallpaperRenderer(),
+                    new SystemWallpaperGateway())),
             profile => new ShuffleBagImagePicker(Random.Shared, profile.RemainingImages),
             new WindowsFolderPicker(),
             new JsonUiStateStore(uiStatePath));
