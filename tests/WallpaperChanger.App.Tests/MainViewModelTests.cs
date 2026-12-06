@@ -568,7 +568,7 @@ public class MainViewModelTests
             Assert.Equal(imagePath, row.ProposedImagePath);
             Assert.Equal("proposed.jpg", row.ProposedImageFileName);
             Assert.Equal(1, row.ImageCount);
-            Assert.Equal("Proposed proposed.jpg for monitor-1.", row.ProposalStatus);
+            Assert.Equal("Propuesta para Monitor 1: proposed.jpg.", row.ProposalStatus);
             Assert.Equal(row.ProposalStatus, vm.StatusMessage);
             Assert.Equal(imagePath, vm.VirtualMonitors.Single().ProposedImagePath);
             Assert.Equal(0, wallpaper.ApplyCount);
@@ -652,7 +652,7 @@ public class MainViewModelTests
             Assert.Equal(1, row.ImageCount);
             Assert.Null(row.ProposedImagePath);
             Assert.Null(row.ProposedImageFileName);
-            Assert.Equal("1 images available for monitor-1.", row.ProposalStatus);
+            Assert.Equal("Imágenes disponibles para Monitor 1: 1.", row.ProposalStatus);
             Assert.True(row.CanCreateProposal);
             Assert.True(row.CanApplyProposal);
 
@@ -666,7 +666,7 @@ public class MainViewModelTests
             Assert.Null(row.ProposedImageFileName);
             Assert.Null(virtualMonitor.ProposedImagePath);
             Assert.Null(virtualMonitor.PreviewImagePath);
-            Assert.Equal($"No images found in {emptyFolder}.", row.ProposalStatus);
+            Assert.Equal($"No hay imágenes compatibles en {emptyFolder}.", row.ProposalStatus);
             Assert.False(row.CanCreateProposal);
             Assert.False(row.CanApplyProposal);
         }
@@ -678,8 +678,8 @@ public class MainViewModelTests
     }
 
     [Theory]
-    [InlineData(null, "Folder not found for monitor-1.")]
-    [InlineData("", "Folder not found for monitor-1.")]
+    [InlineData(null, "No se encontró la carpeta de Monitor 1.")]
+    [InlineData("", "No se encontró la carpeta de Monitor 1.")]
     public async Task NewProposalCommand_reports_missing_folders(string? folder, string expectedStatus)
     {
         var vm = new MainViewModel(
@@ -722,7 +722,7 @@ public class MainViewModelTests
             var row = vm.Monitors.Single();
             Assert.Equal(0, row.ImageCount);
             Assert.Null(row.ProposedImagePath);
-            Assert.Equal($"No images found in {folder}.", row.ProposalStatus);
+            Assert.Equal($"No hay imágenes compatibles en {folder}.", row.ProposalStatus);
             Assert.Equal(row.ProposalStatus, vm.StatusMessage);
         }
         finally
@@ -744,7 +744,7 @@ public class MainViewModelTests
 
         vm.NewProposalCommand.Execute(null);
 
-        Assert.Equal("No monitor is available; connect a monitor and try again.", vm.StatusMessage);
+        Assert.Equal("No hay ningún monitor disponible; conecta uno e inténtalo de nuevo.", vm.StatusMessage);
     }
 
     [Fact]
@@ -780,7 +780,7 @@ public class MainViewModelTests
             Assert.Equal("other.jpg", wallpaper.LastSnapshot["monitor-2"]);
             Assert.Equal(proposedImage, row.CurrentImagePath);
             Assert.Null(row.ProposedImagePath);
-            Assert.Equal("Applied proposed.jpg for monitor-1.", vm.StatusMessage);
+            Assert.Equal("Se aplicó proposed.jpg en Monitor 1.", vm.StatusMessage);
         }
         finally
         {

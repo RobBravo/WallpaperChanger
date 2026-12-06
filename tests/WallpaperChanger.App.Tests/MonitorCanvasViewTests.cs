@@ -16,7 +16,7 @@ public class MonitorCanvasViewTests
     {
         RunWithCanvas((canvas, monitors) =>
         {
-            var label = Assert.Single(Descendants<TextBlock>(canvas), text => text.Text == "Selected" && text.IsVisible);
+            var label = Assert.Single(Descendants<TextBlock>(canvas), text => text.Text == "Seleccionado" && text.IsVisible);
             Assert.Same(monitors[1], label.DataContext);
         });
     }

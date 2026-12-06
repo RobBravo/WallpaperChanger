@@ -34,10 +34,12 @@ public class MainWindowPresentationTests
         Assert.Contains("IsPortrait", canvasText);
         Assert.Contains("PreviewImagePath", canvasText);
         Assert.Contains("AutomationProperties.Name", canvasText);
+        Assert.Contains("{Binding DisplayName}", canvasText);
+        Assert.DoesNotContain("{Binding MonitorId", canvasText);
         Assert.Contains("IsSelected", canvasText);
         Assert.Contains("IsKeyboardFocusWithin", canvasText);
         Assert.Contains("KeyboardNavigation.DirectionalNavigation", canvasText);
-        Assert.Contains("Selected", canvasText);
+        Assert.Contains("Seleccionado", canvasText);
         Assert.Contains("BorderThickness", canvasText);
         Assert.Contains("ItemsSource=\"{Binding VirtualMonitors}\"", window);
         Assert.Contains("SelectedMonitor=\"{Binding SelectedVirtualMonitor, Mode=TwoWay}\"", window);
@@ -57,7 +59,7 @@ public class MainWindowPresentationTests
         var fallback = Assert.Single(
             canvas.Descendants(presentation + "TextBlock"),
             element => element.Attribute(x + "Name")?.Value == "PreviewFallback");
-        Assert.Equal("No preview available", fallback.Attribute("Text")?.Value);
+        Assert.Equal("Sin vista previa", fallback.Attribute("Text")?.Value);
         Assert.Contains("Source, ElementName=PreviewImage", fallback.ToString());
     }
 
@@ -71,7 +73,7 @@ public class MainWindowPresentationTests
         Assert.Contains("NewProposalCommand", panel);
         Assert.Contains("ImageCount", panel);
         Assert.Contains("ProposedImageFileName", panel);
-        Assert.Contains("ProposalStatus", panel);
+        Assert.DoesNotContain("ProposalStatus", panel);
         Assert.Contains("PreviewImagePath", canvas);
     }
 
@@ -146,6 +148,34 @@ public class MainWindowPresentationTests
         Assert.Null(status.Attribute("Foreground"));
         var trigger = Assert.Single(status.Descendants(presentation + "DataTrigger"));
         Assert.Equal("{Binding IsStatusError}", trigger.Attribute("Binding")?.Value);
+    }
+
+    [Theory]
+    [InlineData("MainWindow.xaml")]
+    [InlineData("Views/MonitorCanvasView.xaml")]
+    [InlineData("Views/SelectedMonitorPanel.xaml")]
+    public void Views_take_their_surface_and_text_colors_from_the_windows_theme(string view)
+    {
+        var app = Path.Combine(FindRepositoryRoot(), "src", "WallpaperChanger.App");
+        Assert.Equal("System", XDocument.Load(Path.Combine(app, "App.xaml")).Root?.Attribute("ThemeMode")?.Value);
+
+        // The caption over each wallpaper preview is the exception: white on a dark strip in both themes.
+        var colors = XDocument.Load(Path.Combine(app, view)).Descendants()
+            .SelectMany(element => element.Attributes())
+            .Where(attribute => attribute.Name.LocalName is "Background" or "Foreground" or "BorderBrush" or "Stroke")
+            .Select(attribute => attribute.Value)
+            .Where(value => !value.StartsWith("{DynamicResource", StringComparison.Ordinal) && value is not ("Transparent" or "White" or "#CC0F172A"));
+        Assert.Empty(colors);
+    }
+
+    [Fact]
+    public void Panel_fields_have_accessible_names()
+    {
+        var panel = XDocument.Load(Path.Combine(FindRepositoryRoot(), "src", "WallpaperChanger.App", "Views", "SelectedMonitorPanel.xaml"));
+
+        var fields = panel.Descendants().Where(element => element.Name.LocalName is "TextBox" or "ComboBox").ToArray();
+        Assert.Equal(3, fields.Length);
+        Assert.All(fields, field => Assert.False(string.IsNullOrWhiteSpace(field.Attribute("AutomationProperties.Name")?.Value)));
     }
 
     private static string FindRepositoryRoot()

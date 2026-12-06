@@ -38,19 +38,6 @@ public partial class App : System.Windows.Application
 
         var executablePath = Environment.ProcessPath ?? throw new InvalidOperationException("Unable to determine the application path.");
         var startupService = new StartupService(new CurrentUserRunKeyWriter(), "WallpaperChanger", executablePath);
-        try
-        {
-            startupService.EnsureRegistered();
-        }
-        catch (Exception ex)
-        {
-            System.Windows.MessageBox.Show(
-                $"WallpaperChanger could not register startup: {ex.Message}",
-                "WallpaperChanger",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
-        }
-
         var settingsPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "WallpaperChanger",
@@ -72,13 +59,14 @@ public partial class App : System.Windows.Application
                     new SystemWallpaperGateway())),
             profile => new ShuffleBagImagePicker(Random.Shared, profile.RemainingImages),
             new WindowsFolderPicker(),
-            new JsonUiStateStore(uiStatePath));
+            new JsonUiStateStore(uiStatePath),
+            startup: startupService);
 
         MainWindow = new MainWindow
         {
             DataContext = viewModel
         };
-        trayIconService = new TrayIconService(ShowMainWindow, ExitApplicationAsync);
+        trayIconService = new TrayIconService(viewModel, ShowMainWindow, ExitApplicationAsync);
 
         rotationService = new WallpaperRotationService(viewModel, new SystemClock());
 
@@ -91,7 +79,7 @@ public partial class App : System.Windows.Application
         catch (Exception ex)
         {
             System.Windows.MessageBox.Show(
-                $"WallpaperChanger could not load settings: {ex.Message}",
+                $"WallpaperChanger no pudo cargar la configuración: {ex.Message}",
                 "WallpaperChanger",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);

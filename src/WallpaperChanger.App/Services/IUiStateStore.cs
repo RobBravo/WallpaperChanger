@@ -1,6 +1,6 @@
 namespace WallpaperChanger.App.Services;
 
-public sealed record UiState(string? SelectedMonitorId);
+public sealed record UiState(string? SelectedMonitorId, bool IsPaused = false, bool StartWithWindows = true);
 
 public interface IUiStateStore
 {

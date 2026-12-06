@@ -17,8 +17,9 @@
 - Configuración independiente de carpeta e intervalo por monitor.
 - Rotación aleatoria con bolsa de selección sin repeticiones.
 - Aplicación inmediata y programación persistente.
-- Ícono de bandeja para abrir la configuración o salir.
-- Inicio automático para el usuario actual de Windows.
+- Ícono de bandeja para abrir la configuración, pasar al siguiente fondo, pausar la rotación o salir.
+- Inicio automático opcional para el usuario actual de Windows.
+- Tema claro u oscuro según la configuración de Windows.
 - Uso de fondos de escritorio nativos de Windows, no ventanas superpuestas.
 
 ## Requisitos
@@ -62,20 +63,20 @@ El instalador resultante se encuentra en `artifacts\installer\WallpaperChanger-S
 1. Abre la aplicación desde el menú Inicio o desde el ícono de bandeja. Si ya está en ejecución, se muestra la ventana existente.
 2. Selecciona un monitor en el panel visual y configura su carpeta. La selección se recuerda en `%LocalAppData%\WallpaperChanger\ui-state.json` mientras el monitor siga conectado.
 3. Indica el intervalo y su unidad: minutos, horas o días.
-4. Pulsa **Aplicar ahora** para establecer una imagen de inmediato.
+4. Pulsa **Aplicar** para establecer una imagen de inmediato.
 5. Cierra la ventana; los cambios se guardan automáticamente y la aplicación sigue funcionando desde la bandeja.
 
-También puedes usar el teclado: presiona **Tab** para llevar el foco al panel de monitores, usa las flechas para cambiar de pantalla y **Entrar** o **Espacio** para seleccionar la pantalla enfocada. La tarjeta seleccionada muestra el texto **Selected**, además de su borde, para no depender solo del color.
+También puedes usar el teclado: presiona **Tab** para llevar el foco al panel de monitores, usa las flechas para cambiar de pantalla y **Entrar** o **Espacio** para seleccionar la pantalla enfocada. La tarjeta seleccionada muestra el texto **Seleccionado**, además de su borde, para no depender solo del color.
 
 La posición y proporción de las tarjetas reproduce la disposición configurada en **Configuración de Windows > Sistema > Pantalla**. Ajusta allí el orden físico de los monitores si el tablero no coincide con tu escritorio.
 
 ## Cómo funciona
 
-Cada monitor conserva su propia configuración, próxima ejecución y estado de selección. Cuando llega el momento programado, la aplicación obtiene una imagen de la carpeta asignada y la aplica solo en ese monitor mediante `IDesktopWallpaper`. Si Windows rechaza esa API, la aplicación combina todas las imágenes activas en `%LocalAppData%WallpaperChangermposite-wallpaper.bmp` y lo aplica con estilo Span. Al agotar una ronda de imágenes, crea una nueva bolsa aleatoria. Al cambiar la topología de pantallas, la aplicación vuelve a aplicar las imágenes conocidas sin avanzar la bolsa de selección de ningún monitor.
+Cada monitor conserva su propia configuración, próxima ejecución y estado de selección. Cuando llega el momento programado, la aplicación obtiene una imagen de la carpeta asignada y la aplica solo en ese monitor mediante `IDesktopWallpaper`. Si Windows rechaza esa API, la aplicación combina todas las imágenes activas en `%LocalAppData%\WallpaperChanger\composite-wallpaper.bmp` y lo aplica con estilo Span. Al agotar una ronda de imágenes, crea una nueva bolsa aleatoria. Al cambiar la topología de pantallas, la aplicación vuelve a aplicar las imágenes conocidas sin avanzar la bolsa de selección de ningún monitor.
 
 ## Persistencia e inicio automático
 
-La configuración de fondos se guarda por usuario en `%LocalAppData%\WallpaperChanger\settings.json`; la selección del tablero se guarda por separado en `%LocalAppData%\WallpaperChanger\ui-state.json`. El inicio automático se registra en la clave `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, sin requerir privilegios de administrador; en ese caso la aplicación inicia en la bandeja, sin mostrar la ventana.
+La configuración de fondos se guarda por usuario en `%LocalAppData%\WallpaperChanger\settings.json`; la selección del tablero, la pausa y la preferencia de inicio se guardan por separado en `%LocalAppData%\WallpaperChanger\ui-state.json`. El inicio automático se registra en la clave `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, sin requerir privilegios de administrador; en ese caso la aplicación inicia en la bandeja, sin mostrar la ventana. Puedes desactivarlo con **Iniciar con Windows**, en la ventana o en el menú de la bandeja.
 
 ## Arquitectura
 

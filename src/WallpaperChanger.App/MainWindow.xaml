@@ -5,10 +5,10 @@
          Title="WallpaperChanger - La mejor forma de gestionar tus fondos de escritorio"
          Icon="/Assets/WallpaperChanger.ico"
          WindowState="Maximized"
-         Height="450"
-         Width="900"
+         Height="600"
+         Width="1000"
          MinHeight="450"
-         MinWidth="720">
+         MinWidth="820">
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -16,15 +16,22 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel Margin="0,0,0,12">
-            <TextBlock FontSize="20" FontWeight="SemiBold" Text="WallpaperChanger" />
-            <TextBlock Margin="0,4,0,0" Foreground="#666" Text="Configure each connected monitor." />
-        </StackPanel>
+        <DockPanel Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <CheckBox Margin="0,0,16,0" VerticalAlignment="Center" Content="Iniciar con Windows" IsChecked="{Binding StartWithWindows}" />
+                <Button Margin="0,0,8,0" MinWidth="96" Command="{Binding TogglePauseCommand}" Content="{Binding PauseActionText}" ToolTip="Pausa o reanuda los cambios programados" />
+                <Button Command="{Binding NextWallpaperCommand}" Content="Siguiente fondo" ToolTip="Cambia ahora el fondo de todos los monitores configurados" />
+            </StackPanel>
+            <StackPanel>
+                <TextBlock FontSize="20" FontWeight="SemiBold" Text="WallpaperChanger" />
+                <TextBlock Margin="0,4,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Configura cada monitor conectado." />
+            </StackPanel>
+        </DockPanel>
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="3*" />
-                <ColumnDefinition Width="320" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="340" />
             </Grid.ColumnDefinitions>
 
             <views:MonitorCanvasView ItemsSource="{Binding VirtualMonitors}"
@@ -37,13 +44,15 @@
 
         <TextBlock Grid.Row="2"
                    Margin="0,12,0,0"
+                   AutomationProperties.LiveSetting="Polite"
+                   TextTrimming="CharacterEllipsis"
                    Text="{Binding StatusMessage}">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
-                    <Setter Property="Foreground" Value="#475569" />
+                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding IsStatusError}" Value="True">
-                            <Setter Property="Foreground" Value="DarkRed" />
+                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>

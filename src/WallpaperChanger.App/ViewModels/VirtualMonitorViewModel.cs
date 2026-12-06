@@ -14,9 +14,11 @@ public sealed class VirtualMonitorViewModel : ObservableObject
         double normalizedWidth,
         double normalizedHeight,
         string? currentImagePath = null,
-        double layoutAspectRatio = 1)
+        double layoutAspectRatio = 1,
+        string? displayName = null)
     {
         MonitorId = monitor.Id;
+        DisplayName = displayName ?? monitor.Id;
         NormalizedLeft = normalizedLeft;
         NormalizedTop = normalizedTop;
         NormalizedWidth = normalizedWidth;
@@ -27,6 +29,8 @@ public sealed class VirtualMonitorViewModel : ObservableObject
     }
 
     public string MonitorId { get; }
+
+    public string DisplayName { get; }
 
     public double NormalizedLeft { get; }
 
