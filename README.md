@@ -27,7 +27,7 @@
 - Windows 11.
 - .NET SDK 10.0 o superior para compilar desde código fuente.
 - Visual Studio 2026 con la carga de trabajo **Desarrollo de escritorio con .NET**.
-- Una o más carpetas que contengan archivos `.jpg`, `.jpeg`, `.png` o `.bmp`.
+- Una o más carpetas que contengan archivos `.jpg`, `.jpeg`, `.png`, `.bmp` o `.webp`.
 
 ## Instalación
 
@@ -61,7 +61,7 @@ El instalador resultante se encuentra en `artifacts\installer\WallpaperChanger-S
 ## Configuración por monitor
 
 1. Abre la aplicación desde el menú Inicio o desde el ícono de bandeja. Si ya está en ejecución, se muestra la ventana existente.
-2. Selecciona un monitor en el panel visual y configura su carpeta. La selección se recuerda en `%LocalAppData%\WallpaperChanger\ui-state.json` mientras el monitor siga conectado.
+2. Selecciona un monitor en el panel visual y configura su carpeta. Desactiva **Incluir subcarpetas** si solo quieres las imágenes de esa carpeta. La selección se recuerda en `%LocalAppData%\WallpaperChanger\ui-state.json` mientras el monitor siga conectado.
 3. Indica el intervalo y su unidad: minutos, horas o días.
 4. Pulsa **Aplicar** para establecer una imagen de inmediato.
 5. Cierra la ventana; los cambios se guardan automáticamente y la aplicación sigue funcionando desde la bandeja.

@@ -9,7 +9,7 @@
                 <TextBlock Margin="0,4,0,16" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding NextRunText}" />
 
                 <TextBlock FontWeight="SemiBold" Text="Carpeta de fondos" />
-                <Grid Margin="0,4,0,12">
+                <Grid Margin="0,4,0,4">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -17,6 +17,7 @@
                     <TextBox MinWidth="0" AutomationProperties.Name="Carpeta de fondos" Text="{Binding FolderPath, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding FolderPath}" />
                     <Button Grid.Column="1" Margin="8,0,0,0" Command="{Binding BrowseFolderCommand}" Content="Examinar" />
                 </Grid>
+                <CheckBox Margin="0,0,0,8" Content="Incluir subcarpetas" IsChecked="{Binding IncludeSubfolders}" />
 
                 <TextBlock FontWeight="SemiBold" Text="Cambiar cada" />
                 <StackPanel Margin="0,4,0,12" Orientation="Horizontal">
@@ -49,7 +50,7 @@
                     </Grid>
                 </Border>
                 <TextBlock Text="{Binding ProposedImageFileName, TargetNullValue=Crea una propuesta para ver una imagen}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Margin="0,2,0,12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding ImageCount, StringFormat=Imágenes disponibles: {0}}" />
+                <TextBlock Margin="0,2,0,12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding ImageCountText}" />
 
                 <StackPanel Orientation="Horizontal">
                     <Button Command="{Binding NewProposalCommand}" Content="Nueva propuesta" IsEnabled="{Binding CanCreateProposal}" />

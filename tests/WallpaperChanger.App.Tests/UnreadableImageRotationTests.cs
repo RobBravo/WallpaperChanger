@@ -87,9 +87,11 @@ public sealed class UnreadableImageRotationTests : IDisposable
         var row = vm.Monitors[0];
 
         row.FolderPath = Path.Combine(folder, "missing");
+        await row.FolderScan;
         Assert.True(vm.IsStatusError);
 
         row.FolderPath = folder;
+        await row.FolderScan;
         Assert.False(vm.IsStatusError);
     }
 

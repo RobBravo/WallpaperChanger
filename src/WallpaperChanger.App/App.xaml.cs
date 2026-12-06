@@ -15,7 +15,7 @@ public partial class App : System.Windows.Application
     private MainViewModel? viewModel;
     private TrayIconService? trayIconService;
     private WallpaperRotationService? rotationService;
-    private bool isRefreshingMonitors;
+    private CoalescedAction? displayRefresh;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -70,6 +70,12 @@ public partial class App : System.Windows.Application
 
         rotationService = new WallpaperRotationService(viewModel, new SystemClock());
 
+        // Docking raises several events while Windows is still arranging the monitors.
+        displayRefresh = new CoalescedAction(
+            () => Dispatcher.InvokeAsync(() => viewModel.RefreshAfterDisplayChangeAsync()).Task.Unwrap(),
+            TimeSpan.FromSeconds(1),
+            viewModel.ReportError);
+
         try
         {
             await viewModel.InitializeAsync();
@@ -109,34 +115,9 @@ public partial class App : System.Windows.Application
         base.OnExit(e);
     }
 
-    private async void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
-        if (viewModel is null)
-        {
-            return;
-        }
-
-        if (isRefreshingMonitors)
-        {
-            return;
-        }
-
-        isRefreshingMonitors = true;
-
-        try
-        {
-            var operation = Dispatcher.InvokeAsync(() => viewModel.RefreshAfterDisplayChangeAsync());
-            var refreshTask = await operation.Task;
-            await refreshTask;
-        }
-        catch (Exception ex)
-        {
-            viewModel.ReportError(ex);
-        }
-        finally
-        {
-            isRefreshingMonitors = false;
-        }
+        displayRefresh?.Request();
     }
 
     private void ShowMainWindow()

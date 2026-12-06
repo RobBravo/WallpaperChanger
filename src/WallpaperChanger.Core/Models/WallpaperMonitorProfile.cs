@@ -13,6 +13,8 @@ public sealed class WallpaperMonitorProfile
 
     public string? FolderPath { get; set; }
 
+    public bool IncludeSubfolders { get; set; } = true;
+
     public int IntervalValue { get; set; }
 
     public string IntervalUnit { get; set; }
