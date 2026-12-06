@@ -83,7 +83,7 @@ public sealed class DashboardControlsTests : IDisposable
         Configure("right", DateTimeOffset.UtcNow.AddDays(1));
         var vm = await CreateAsync();
         var row = vm.Monitors.Single(row => row.MonitorId == "right");
-        row.NewProposalCommand.Execute(null);
+        await row.NewProposalAsync();
         var proposal = row.ProposedImagePath;
 
         await vm.NextWallpaperAsync();

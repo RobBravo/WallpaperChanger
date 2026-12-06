@@ -600,7 +600,7 @@ public class MainViewModelTests
             vm.Monitors[1].FolderPath = folder;
             vm.SelectedVirtualMonitor = vm.VirtualMonitors[1];
 
-            vm.NewProposalCommand.Execute(null);
+            await vm.NewProposalAsync();
 
             Assert.Null(vm.Monitors[0].ProposedImagePath);
             Assert.Equal(imagePath, vm.Monitors[1].ProposedImagePath);
@@ -628,7 +628,7 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task Folder_edits_immediately_replace_the_selected_row_proposal_state()
+    public async Task Folder_edits_replace_the_selected_row_proposal_state()
     {
         var imageFolder = Path.Combine(Path.GetTempPath(), $"wallpaperchanger-{Guid.NewGuid():N}");
         var emptyFolder = Path.Combine(Path.GetTempPath(), $"wallpaperchanger-{Guid.NewGuid():N}");
@@ -648,6 +648,7 @@ public class MainViewModelTests
             var row = vm.Monitors.Single();
 
             row.FolderPath = imageFolder;
+            await row.FolderScan;
 
             Assert.Equal(1, row.ImageCount);
             Assert.Null(row.ProposedImagePath);
@@ -656,10 +657,11 @@ public class MainViewModelTests
             Assert.True(row.CanCreateProposal);
             Assert.True(row.CanApplyProposal);
 
-            row.NewProposalCommand.Execute(null);
+            await row.NewProposalAsync();
             var virtualMonitor = vm.VirtualMonitors.Single();
             Assert.NotNull(virtualMonitor.ProposedImagePath);
             row.FolderPath = emptyFolder;
+            await row.FolderScan;
 
             Assert.Equal(0, row.ImageCount);
             Assert.Null(row.ProposedImagePath);
@@ -691,7 +693,7 @@ public class MainViewModelTests
         await vm.InitializeAsync();
         vm.Monitors.Single().FolderPath = folder;
 
-        vm.NewProposalCommand.Execute(null);
+        await vm.NewProposalAsync();
 
         var row = vm.Monitors.Single();
         Assert.Equal(0, row.ImageCount);
@@ -717,7 +719,7 @@ public class MainViewModelTests
             await vm.InitializeAsync();
             vm.Monitors.Single().FolderPath = folder;
 
-            vm.NewProposalCommand.Execute(null);
+            await vm.NewProposalAsync();
 
             var row = vm.Monitors.Single();
             Assert.Equal(0, row.ImageCount);
@@ -742,7 +744,7 @@ public class MainViewModelTests
             new FakeFolderPicker());
         await vm.InitializeAsync();
 
-        vm.NewProposalCommand.Execute(null);
+        await vm.NewProposalAsync();
 
         Assert.Equal("No hay ningún monitor disponible; conecta uno e inténtalo de nuevo.", vm.StatusMessage);
     }
@@ -772,7 +774,7 @@ public class MainViewModelTests
             await vm.InitializeAsync();
             var row = vm.Monitors[0];
             row.FolderPath = folder;
-            row.NewProposalCommand.Execute(null);
+            await row.NewProposalAsync();
 
             await row.ApplyNowAsync();
 
@@ -807,7 +809,7 @@ public class MainViewModelTests
             await vm.InitializeAsync();
             var row = vm.Monitors.Single();
             row.FolderPath = folder;
-            row.NewProposalCommand.Execute(null);
+            await row.NewProposalAsync();
 
             await Assert.ThrowsAsync<InvalidOperationException>(() => row.ApplyNowAsync());
 
@@ -849,7 +851,7 @@ public class MainViewModelTests
                 new FakeFolderPicker());
             await vm.InitializeAsync();
             var row = vm.Monitors.Single();
-            row.NewProposalCommand.Execute(null);
+            await row.NewProposalAsync();
             var pendingProposal = row.ProposedImagePath;
 
             var applyIfDue = typeof(MonitorRowViewModel).GetMethod(

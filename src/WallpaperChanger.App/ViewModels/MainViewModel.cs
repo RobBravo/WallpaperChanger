@@ -60,7 +60,7 @@ public sealed class MainViewModel : ObservableObject
         this.uiStateStore = uiStateStore;
         this.saveDelay = saveDelay ?? TimeSpan.FromMilliseconds(500);
         this.startup = startup;
-        NewProposalCommand = new RelayCommand(NewProposalForSelectedMonitor);
+        NewProposalCommand = new AsyncRelayCommand(NewProposalAsync, ReportError);
         TogglePauseCommand = new RelayCommand(() => IsPaused = !IsPaused);
         NextWallpaperCommand = new AsyncRelayCommand(NextWallpaperAsync, ReportError);
     }
@@ -293,7 +293,6 @@ public sealed class MainViewModel : ObservableObject
                 imagePickerFactory(rowProfile),
                 GetName(Array.IndexOf(orderedMonitors, monitor)),
                 GetDisplayName(orderedMonitors, monitor));
-            RefreshFolderState(row, reportStatus: false);
             if (rowProfile.NextRunAt is { } nextRunAt && nextRunAt != DateTimeOffset.MaxValue && !string.IsNullOrWhiteSpace(rowProfile.FolderPath) && Directory.Exists(rowProfile.FolderPath))
             {
                 row.RestoreNextRun(nextRunAt);
@@ -303,6 +302,7 @@ public sealed class MainViewModel : ObservableObject
                 row.ScheduleNextRun();
             }
             Monitors.Add(row);
+            row.StartScan(TimeSpan.Zero, isEdit: false);
         }
 
         UpdateSelectedMonitorRow();
@@ -491,68 +491,82 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    internal void BrowseFolder(MonitorRowViewModel row)
+    internal async Task BrowseFolderAsync(MonitorRowViewModel row)
     {
         var selectedFolder = folderPicker.PickFolder(row.FolderPath);
         if (!string.IsNullOrWhiteSpace(selectedFolder))
         {
-            row.FolderPath = selectedFolder;
-            NewProposal(row);
+            row.ChangeFolder(selectedFolder, TimeSpan.Zero);
+            await NewProposalAsync(row);
         }
     }
 
-    internal void RefreshFolderState(MonitorRowViewModel row, bool reportStatus = true)
+    internal void PrepareFolderChange(MonitorRowViewModel row)
     {
-        if (!TryGetImagePaths(row.FolderPath, out var imagePaths))
-        {
-            row.SetProposal(null, 0, $"No se encontró la carpeta de {row.Name}.");
-        }
-        else if (imagePaths.Length == 0)
-        {
-            row.SetProposal(null, 0, $"No hay imágenes compatibles en {row.FolderPath}.");
-        }
-        else
-        {
-            row.SetProposal(null, imagePaths.Length, $"Imágenes disponibles para {row.Name}: {imagePaths.Length}.");
-        }
-
+        row.SetProposal(null, 0, "Leyendo la carpeta…");
         SetVirtualMonitorProposal(row, null);
+        row.RestoreNextRun(DateTimeOffset.MaxValue);
+        _ = SaveAfterEditsAsync();
+    }
 
-        if (reportStatus)
+    internal async Task ScanFolderAsync(MonitorRowViewModel row, TimeSpan delay, bool isEdit, CancellationToken cancellationToken)
+    {
+        try
         {
-            SetStatusMessage(row.ProposalStatus, isError: imagePaths.Length == 0);
+            await Task.Delay(delay, cancellationToken);
+            var imagePaths = await GetImagesAsync(row, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            row.CompleteScan(imagePaths?.Length ?? 0, DescribeFolder(row, imagePaths));
+            if (isEdit)
+            {
+                SetStatusMessage(row.ProposalStatus, isError: imagePaths is not { Length: > 0 });
+                Reschedule(row);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer scan replaced this one.
+        }
+        catch (Exception exception)
+        {
+            row.CompleteScan(0, exception.Message);
+            ReportError(exception);
         }
     }
 
-    private void NewProposalForSelectedMonitor()
+    private static Task<string[]?> GetImagesAsync(MonitorRowViewModel row, CancellationToken cancellationToken = default)
     {
-        if (SelectedVirtualMonitor is null)
+        var folderPath = row.FolderPath;
+        var includeSubfolders = row.IncludeSubfolders;
+        return Task.Run(() => ImageFolder.GetImages(folderPath, includeSubfolders, cancellationToken), cancellationToken);
+    }
+
+    private static string DescribeFolder(MonitorRowViewModel row, string[]? imagePaths) => imagePaths switch
+    {
+        null => $"No se encontró la carpeta de {row.Name}.",
+        { Length: 0 } => $"No hay imágenes compatibles en {row.FolderPath}.",
+        _ => $"Imágenes disponibles para {row.Name}: {imagePaths.Length}."
+    };
+
+    public async Task NewProposalAsync()
+    {
+        if (SelectedMonitorRow is null)
         {
             SetStatusMessage("No hay ningún monitor disponible; conecta uno e inténtalo de nuevo.", isError: true);
             return;
         }
 
-        var row = Monitors.FirstOrDefault(monitor =>
-            string.Equals(monitor.MonitorId, SelectedVirtualMonitor.MonitorId, StringComparison.OrdinalIgnoreCase));
-        if (row is not null)
-        {
-            NewProposal(row);
-        }
+        await NewProposalAsync(SelectedMonitorRow);
     }
 
-    internal void NewProposal(MonitorRowViewModel row)
+    internal async Task NewProposalAsync(MonitorRowViewModel row)
     {
-        if (!TryGetImagePaths(row.FolderPath, out var imagePaths))
+        await row.FolderScan;
+        var imagePaths = await GetImagesAsync(row);
+        if (imagePaths is not { Length: > 0 })
         {
-            row.SetProposal(null, 0, $"No se encontró la carpeta de {row.Name}.");
-            SetVirtualMonitorProposal(row, null);
-            SetStatusMessage(row.ProposalStatus, isError: true);
-            return;
-        }
-
-        if (imagePaths.Length == 0)
-        {
-            row.SetProposal(null, 0, $"No hay imágenes compatibles en {row.FolderPath}.");
+            row.SetProposal(null, 0, DescribeFolder(row, imagePaths));
             SetVirtualMonitorProposal(row, null);
             SetStatusMessage(row.ProposalStatus, isError: true);
             return;
@@ -562,25 +576,6 @@ public sealed class MainViewModel : ObservableObject
         row.SetProposal(proposedImage, imagePaths.Length, $"Propuesta para {row.Name}: {Path.GetFileName(proposedImage)}.");
         SetVirtualMonitorProposal(row, proposedImage);
         SetStatusMessage(row.ProposalStatus);
-    }
-
-    private static bool TryGetImagePaths(string? folderPath, out string[] imagePaths)
-    {
-        imagePaths = Array.Empty<string>();
-        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
-        {
-            return false;
-        }
-
-        try
-        {
-            imagePaths = Directory.EnumerateFiles(folderPath).Where(IsImageFile).ToArray();
-            return true;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
     }
 
     private void SetVirtualMonitorProposal(MonitorRowViewModel row, string? proposedImage)
@@ -637,22 +632,12 @@ public sealed class MainViewModel : ObservableObject
         bool useProposal = true,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(row.FolderPath) || !Directory.Exists(row.FolderPath))
+        await row.FolderScan;
+        var imagePaths = await GetImagesAsync(row, cancellationToken);
+        if (imagePaths is not { Length: > 0 })
         {
             row.RestoreNextRun(DateTimeOffset.MaxValue);
-            SetStatusMessage($"No se encontró la carpeta de {row.Name}.", isError: true);
-            return false;
-        }
-
-        var imagePaths = Directory
-            .EnumerateFiles(row.FolderPath)
-            .Where(IsImageFile)
-            .ToArray();
-
-        if (imagePaths.Length == 0)
-        {
-            row.RestoreNextRun(DateTimeOffset.MaxValue);
-            SetStatusMessage($"No hay imágenes compatibles en {row.FolderPath}.", isError: true);
+            SetStatusMessage(DescribeFolder(row, imagePaths), isError: true);
             return false;
         }
 
@@ -735,15 +720,6 @@ public sealed class MainViewModel : ObservableObject
             StatusMessage = message;
         }
     }
-
-    internal static bool IsImageFile(string path)
-    {
-        var extension = Path.GetExtension(path);
-        return extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
-            || extension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
-            || extension.Equals(".png", StringComparison.OrdinalIgnoreCase)
-            || extension.Equals(".bmp", StringComparison.OrdinalIgnoreCase);
-    }
 }
 
 public sealed record IntervalUnitOption(string Value, string Label);
@@ -753,7 +729,11 @@ public sealed class MonitorRowViewModel : ObservableObject
     private static readonly CultureInfo SpanishCulture = CultureInfo.GetCultureInfo("es");
     private readonly MainViewModel owner;
     private readonly IImagePicker imagePicker;
+    private static readonly TimeSpan TypingDelay = TimeSpan.FromMilliseconds(400);
     private readonly SemaphoreSlim applyGate = new(1, 1);
+    private CancellationTokenSource? scanCancellation;
+    private bool isScanning;
+    private bool includeSubfolders;
     private string? folderPath;
     private string? currentImagePath;
     private string? proposedImagePath;
@@ -771,12 +751,13 @@ public sealed class MonitorRowViewModel : ObservableObject
         Name = name;
         DisplayName = displayName;
         folderPath = profile.FolderPath;
+        includeSubfolders = profile.IncludeSubfolders;
         currentImagePath = profile.LastAppliedImage;
         intervalValue = profile.IntervalValue;
         intervalUnit = profile.IntervalUnit;
 
-        BrowseFolderCommand = new RelayCommand(() => owner.BrowseFolder(this));
-        NewProposalCommand = new RelayCommand(() => owner.NewProposal(this));
+        BrowseFolderCommand = new AsyncRelayCommand(BrowseFolderAsync, owner.ReportError);
+        NewProposalCommand = new AsyncRelayCommand(NewProposalAsync, owner.ReportError);
         ApplyNowCommand = new AsyncRelayCommand(ApplyNowAsync, owner.ReportError);
     }
 
@@ -789,21 +770,45 @@ public sealed class MonitorRowViewModel : ObservableObject
     public string? FolderPath
     {
         get => folderPath;
+        set => ChangeFolder(value, TypingDelay);
+    }
+
+    public bool IncludeSubfolders
+    {
+        get => includeSubfolders;
         set
         {
-            if (SetProperty(ref folderPath, value))
+            if (SetProperty(ref includeSubfolders, value))
             {
-                owner.Reschedule(this);
-                owner.RefreshFolderState(this);
+                owner.PrepareFolderChange(this);
+                StartScan(TimeSpan.Zero, isEdit: true);
             }
         }
     }
+
+    /// <summary>Completes when the folder has been read after the latest change.</summary>
+    public Task FolderScan { get; private set; } = Task.CompletedTask;
+
+    public bool IsScanning
+    {
+        get => isScanning;
+        private set
+        {
+            if (SetProperty(ref isScanning, value))
+            {
+                OnPropertyChanged(nameof(ImageCountText));
+                OnPropertyChanged(nameof(ProposalActionExplanation));
+            }
+        }
+    }
+
+    public string ImageCountText => IsScanning ? "Leyendo la carpeta…" : $"Imágenes disponibles: {ImageCount}";
 
     public bool CanCreateProposal => ImageCount > 0;
 
     public bool CanApplyProposal => ImageCount > 0;
 
-    public string ProposalActionExplanation => CanCreateProposal
+    public string ProposalActionExplanation => CanCreateProposal || IsScanning
         ? string.Empty
         : "Elige una carpeta que contenga al menos una imagen compatible.";
 
@@ -914,10 +919,31 @@ public sealed class MonitorRowViewModel : ObservableObject
 
     private DateTimeOffset nextRunAt;
 
-    public Task BrowseFolderAsync()
+    public Task BrowseFolderAsync() => owner.BrowseFolderAsync(this);
+
+    public Task NewProposalAsync() => owner.NewProposalAsync(this);
+
+    internal void ChangeFolder(string? newFolderPath, TimeSpan scanDelay)
     {
-        owner.BrowseFolder(this);
-        return Task.CompletedTask;
+        if (SetProperty(ref folderPath, newFolderPath, nameof(FolderPath)))
+        {
+            owner.PrepareFolderChange(this);
+            StartScan(scanDelay, isEdit: true);
+        }
+    }
+
+    internal void StartScan(TimeSpan delay, bool isEdit)
+    {
+        scanCancellation?.Cancel();
+        scanCancellation = new CancellationTokenSource();
+        IsScanning = true;
+        FolderScan = owner.ScanFolderAsync(this, delay, isEdit, scanCancellation.Token);
+    }
+
+    internal void CompleteScan(int count, string status)
+    {
+        SetProposal(ProposedImagePath, count, status);
+        IsScanning = false;
     }
 
     public Task ApplyNowAsync()
@@ -1000,6 +1026,7 @@ public sealed class MonitorRowViewModel : ObservableObject
         ProposedImageFileName = imagePath is null ? null : Path.GetFileName(imagePath);
         ImageCount = count;
         ProposalStatus = status;
+        OnPropertyChanged(nameof(ImageCountText));
         OnPropertyChanged(nameof(CanCreateProposal));
         OnPropertyChanged(nameof(CanApplyProposal));
         OnPropertyChanged(nameof(ProposalActionExplanation));
@@ -1010,6 +1037,7 @@ public sealed class MonitorRowViewModel : ObservableObject
         return new WallpaperMonitorProfile(MonitorId)
         {
             FolderPath = FolderPath,
+            IncludeSubfolders = IncludeSubfolders,
             IntervalValue = IntervalValue,
             IntervalUnit = IntervalUnit,
             LastAppliedImage = CurrentImagePath,

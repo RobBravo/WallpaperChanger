@@ -143,4 +143,26 @@ public class JsonSettingsStoreTests
             }
         }
     }
+
+    [Fact]
+    public async Task Include_subfolders_defaults_to_on_for_older_settings_and_round_trips()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.json");
+        try
+        {
+            await File.WriteAllTextAsync(path, """[{ "MonitorId": "one", "IntervalValue": 5, "IntervalUnit": "hours" }]""");
+            var store = new JsonSettingsStore(path);
+            var profile = Assert.Single(await store.LoadAsync());
+            Assert.True(profile.IncludeSubfolders);
+
+            profile.IncludeSubfolders = false;
+            await store.SaveAsync(new[] { profile });
+
+            Assert.False(Assert.Single(await store.LoadAsync()).IncludeSubfolders);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }
