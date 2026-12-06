@@ -4,7 +4,7 @@ namespace WallpaperChanger.Core.Abstractions;
 public sealed class UnreadableImageException : Exception
 {
     public UnreadableImageException(string monitorId, string imagePath, Exception? innerException = null)
-        : base($"The image could not be read: {imagePath}", innerException)
+        : base($"No se pudo leer la imagen: {imagePath}", innerException)
     {
         MonitorId = monitorId;
         ImagePath = imagePath;

@@ -37,7 +37,7 @@ public sealed class WallpaperRotationService : IDisposable
             {
                 var now = clock.UtcNow;
                 var dueRows = await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
-                    viewModel.Monitors.Where(row => row.NextRunAt <= now).ToArray()).Task;
+                    viewModel.GetDueMonitors(now)).Task;
 
                 foreach (var row in dueRows)
                 {

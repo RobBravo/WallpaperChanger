@@ -5,16 +5,24 @@ namespace WallpaperChanger.App.Tests;
 
 public class StartupServiceTests
 {
+    private readonly FakeRunKeyWriter writer = new();
+
     [Fact]
     public void Registers_the_application_in_the_run_key_to_start_in_the_background()
     {
-        var writer = new FakeRunKeyWriter();
-        var service = new StartupService(writer, "WallpaperChanger", @"C:\Apps\WallpaperChanger.exe");
+        CreateService().SetEnabled(true);
 
-        service.EnsureRegistered();
+        Assert.Equal(@"""C:\Apps\WallpaperChanger.exe"" --background", writer.Values["WallpaperChanger"]);
+    }
 
-        Assert.NotNull(writer.LastValue);
-        Assert.Equal(("WallpaperChanger", @"""C:\Apps\WallpaperChanger.exe"" --background"), writer.LastValue.Value);
+    [Fact]
+    public void Removes_the_application_from_the_run_key()
+    {
+        writer.Values["WallpaperChanger"] = "old";
+
+        CreateService().SetEnabled(false);
+
+        Assert.Empty(writer.Values);
     }
 
     [Theory]
@@ -27,13 +35,14 @@ public class StartupServiceTests
         Assert.Equal(expected, StartupService.IsBackgroundStart(arguments));
     }
 
+    private StartupService CreateService() => new(writer, "WallpaperChanger", @"C:\Apps\WallpaperChanger.exe");
+
     private sealed class FakeRunKeyWriter : IRunKeyWriter
     {
-        public (string Name, string Command)? LastValue { get; private set; }
+        public Dictionary<string, string> Values { get; } = new();
 
-        public void SetValue(string name, string command)
-        {
-            LastValue = (name, command);
-        }
+        public void SetValue(string name, string command) => Values[name] = command;
+
+        public void DeleteValue(string name) => Values.Remove(name);
     }
 }

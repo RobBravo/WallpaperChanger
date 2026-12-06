@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
@@ -33,6 +34,10 @@ public sealed class MainViewModel : ObservableObject
     private readonly TimeSpan saveDelay;
     private int editVersion;
     private string? statusMessage;
+    private readonly IStartupRegistration? startup;
+    private bool isUiStateLoaded;
+    private bool isPaused;
+    private bool startWithWindows = true;
     private bool isStatusError;
     private VirtualMonitorViewModel? selectedVirtualMonitor;
     private MonitorRowViewModel? selectedMonitorRow;
@@ -44,7 +49,8 @@ public sealed class MainViewModel : ObservableObject
         Func<WallpaperMonitorProfile, IImagePicker> imagePickerFactory,
         IFolderPicker folderPicker,
         IUiStateStore? uiStateStore = null,
-        TimeSpan? saveDelay = null)
+        TimeSpan? saveDelay = null,
+        IStartupRegistration? startup = null)
     {
         this.settingsStore = settingsStore;
         this.monitorRegistry = monitorRegistry;
@@ -53,7 +59,10 @@ public sealed class MainViewModel : ObservableObject
         this.folderPicker = folderPicker;
         this.uiStateStore = uiStateStore;
         this.saveDelay = saveDelay ?? TimeSpan.FromMilliseconds(500);
+        this.startup = startup;
         NewProposalCommand = new RelayCommand(NewProposalForSelectedMonitor);
+        TogglePauseCommand = new RelayCommand(() => IsPaused = !IsPaused);
+        NextWallpaperCommand = new AsyncRelayCommand(NextWallpaperAsync, ReportError);
     }
 
     public ObservableCollection<MonitorRowViewModel> Monitors { get; } = new();
@@ -74,7 +83,7 @@ public sealed class MainViewModel : ObservableObject
             UpdateSelectedMonitorRow();
             if (value is not null)
             {
-                _ = SaveSelectedMonitorAsync();
+                _ = SaveUiStateAsync();
             }
         }
     }
@@ -95,6 +104,90 @@ public sealed class MainViewModel : ObservableObject
     {
         get => isStatusError;
         private set => SetProperty(ref isStatusError, value);
+    }
+
+    public bool IsPaused
+    {
+        get => isPaused;
+        set
+        {
+            if (!SetProperty(ref isPaused, value))
+            {
+                return;
+            }
+
+            OnPropertyChanged(nameof(PauseActionText));
+            foreach (var row in Monitors)
+            {
+                row.RefreshNextRunText();
+            }
+
+            _ = SaveUiStateAsync();
+        }
+    }
+
+    public string PauseActionText => IsPaused ? "Reanudar" : "Pausar";
+
+    public bool StartWithWindows
+    {
+        get => startWithWindows;
+        set
+        {
+            if (value == startWithWindows)
+            {
+                return;
+            }
+
+            try
+            {
+                startup?.SetEnabled(value);
+            }
+            catch (Exception exception)
+            {
+                ReportError(exception);
+                return;
+            }
+
+            SetProperty(ref startWithWindows, value);
+            _ = SaveUiStateAsync();
+        }
+    }
+
+    public ICommand TogglePauseCommand { get; }
+
+    public ICommand NextWallpaperCommand { get; }
+
+    public MonitorRowViewModel[] GetDueMonitors(DateTimeOffset now)
+    {
+        return IsPaused ? Array.Empty<MonitorRowViewModel>() : Monitors.Where(row => row.NextRunAt <= now).ToArray();
+    }
+
+    public async Task NextWallpaperAsync()
+    {
+        var rows = Monitors.Where(row => !string.IsNullOrWhiteSpace(row.FolderPath)).ToArray();
+        if (rows.Length == 0)
+        {
+            SetStatusMessage("Ningún monitor tiene una carpeta configurada.", isError: true);
+            return;
+        }
+
+        Exception? failure = null;
+        foreach (var row in rows)
+        {
+            try
+            {
+                await row.ApplyNextAsync();
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+        }
+
+        if (failure is not null)
+        {
+            ReportError(failure);
+        }
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
@@ -142,10 +235,14 @@ public sealed class MainViewModel : ObservableObject
     private async Task InitializeAsyncCore(CancellationToken cancellationToken)
     {
         var selectedMonitorId = SelectedVirtualMonitor?.MonitorId;
-        if (selectedMonitorId is null && uiStateStore is not null)
+        if (!isUiStateLoaded)
         {
-            selectedMonitorId = (await uiStateStore.LoadAsync(cancellationToken)).SelectedMonitorId;
+            var uiState = uiStateStore is null ? new UiState(null) : await uiStateStore.LoadAsync(cancellationToken);
+            isUiStateLoaded = true;
+            selectedMonitorId ??= uiState.SelectedMonitorId;
+            ApplyUiState(uiState);
         }
+
         IReadOnlyList<WallpaperMonitorProfile> savedProfiles;
         try
         {
@@ -154,7 +251,7 @@ public sealed class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             savedProfiles = Array.Empty<WallpaperMonitorProfile>();
-            SetStatusMessage($"Wallpaper settings could not be loaded: {ex.Message}", isError: true);
+            SetStatusMessage($"No se pudo cargar la configuración: {ex.Message}", isError: true);
         }
         savedProfilesById.Clear();
 
@@ -178,17 +275,24 @@ public sealed class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             monitors = Array.Empty<MonitorDescriptor>();
-            SetStatusMessage($"Wallpaper monitors could not be detected: {ex.Message}", isError: true);
+            SetStatusMessage($"No se pudieron detectar los monitores: {ex.Message}", isError: true);
         }
 
-        UpdateVirtualMonitors(monitors, selectedMonitorId);
+        // Number the monitors from left to right, as the dashboard shows them.
+        var orderedMonitors = monitors.OrderBy(monitor => monitor.Left).ThenBy(monitor => monitor.Top).ToArray();
+        UpdateVirtualMonitors(orderedMonitors, selectedMonitorId);
 
         foreach (var monitor in monitors)
         {
             var monitorId = monitor.Id;
             savedProfilesById.TryGetValue(monitorId, out var profile);
             var rowProfile = profile ?? new WallpaperMonitorProfile(monitorId);
-            var row = new MonitorRowViewModel(this, rowProfile, imagePickerFactory(rowProfile));
+            var row = new MonitorRowViewModel(
+                this,
+                rowProfile,
+                imagePickerFactory(rowProfile),
+                GetName(Array.IndexOf(orderedMonitors, monitor)),
+                GetDisplayName(orderedMonitors, monitor));
             RefreshFolderState(row, reportStatus: false);
             if (rowProfile.NextRunAt is { } nextRunAt && nextRunAt != DateTimeOffset.MaxValue && !string.IsNullOrWhiteSpace(rowProfile.FolderPath) && Directory.Exists(rowProfile.FolderPath))
             {
@@ -204,14 +308,38 @@ public sealed class MainViewModel : ObservableObject
         UpdateSelectedMonitorRow();
     }
 
+    private void ApplyUiState(UiState uiState)
+    {
+        SetProperty(ref isPaused, uiState.IsPaused, nameof(IsPaused));
+        OnPropertyChanged(nameof(PauseActionText));
+        SetProperty(ref startWithWindows, uiState.StartWithWindows, nameof(StartWithWindows));
+
+        try
+        {
+            // Registering on every start also keeps the path current after the application moves.
+            startup?.SetEnabled(startWithWindows);
+        }
+        catch (Exception exception)
+        {
+            SetStatusMessage($"No se pudo actualizar el inicio con Windows: {exception.Message}", isError: true);
+        }
+    }
+
     public ICommand NewProposalCommand { get; }
 
-    private void UpdateVirtualMonitors(IReadOnlyList<MonitorDescriptor> monitors, string? selectedMonitorId)
+    private static string GetName(int index) => $"Monitor {index + 1}";
+
+    private static string GetDisplayName(MonitorDescriptor[] orderedMonitors, MonitorDescriptor monitor)
+    {
+        return $"{GetName(Array.IndexOf(orderedMonitors, monitor))} · {monitor.Width}×{monitor.Height}";
+    }
+
+    private void UpdateVirtualMonitors(MonitorDescriptor[] monitors, string? selectedMonitorId)
     {
         SetProperty(ref selectedVirtualMonitor, null, nameof(SelectedVirtualMonitor));
         VirtualMonitors.Clear();
 
-        if (monitors.Count == 0)
+        if (monitors.Length == 0)
         {
             return;
         }
@@ -223,7 +351,7 @@ public sealed class MainViewModel : ObservableObject
         var width = right - left;
         var height = bottom - top;
 
-        foreach (var monitor in monitors.OrderBy(monitor => monitor.Left).ThenBy(monitor => monitor.Top))
+        foreach (var monitor in monitors)
         {
             savedProfilesById.TryGetValue(monitor.Id, out var profile);
             VirtualMonitors.Add(new VirtualMonitorViewModel(
@@ -233,7 +361,8 @@ public sealed class MainViewModel : ObservableObject
                 (double)monitor.Width / width,
                 (double)monitor.Height / height,
                 profile?.LastAppliedImage,
-                (double)width / height));
+                (double)width / height,
+                GetDisplayName(monitors, monitor)));
         }
 
         SelectedVirtualMonitor = VirtualMonitors.FirstOrDefault(monitor =>
@@ -249,7 +378,7 @@ public sealed class MainViewModel : ObservableObject
                 string.Equals(monitor.MonitorId, SelectedVirtualMonitor.MonitorId, StringComparison.OrdinalIgnoreCase));
     }
 
-    private async Task SaveSelectedMonitorAsync()
+    private async Task SaveUiStateAsync()
     {
         if (uiStateStore is null)
         {
@@ -259,7 +388,7 @@ public sealed class MainViewModel : ObservableObject
         await uiStateSaveGate.WaitAsync();
         try
         {
-            await uiStateStore.SaveAsync(new UiState(SelectedVirtualMonitor?.MonitorId));
+            await uiStateStore.SaveAsync(new UiState(SelectedVirtualMonitor?.MonitorId, IsPaused, StartWithWindows));
         }
         catch (IOException)
         {
@@ -376,15 +505,15 @@ public sealed class MainViewModel : ObservableObject
     {
         if (!TryGetImagePaths(row.FolderPath, out var imagePaths))
         {
-            row.SetProposal(null, 0, $"Folder not found for {row.MonitorId}.");
+            row.SetProposal(null, 0, $"No se encontró la carpeta de {row.Name}.");
         }
         else if (imagePaths.Length == 0)
         {
-            row.SetProposal(null, 0, $"No images found in {row.FolderPath}.");
+            row.SetProposal(null, 0, $"No hay imágenes compatibles en {row.FolderPath}.");
         }
         else
         {
-            row.SetProposal(null, imagePaths.Length, $"{imagePaths.Length} images available for {row.MonitorId}.");
+            row.SetProposal(null, imagePaths.Length, $"Imágenes disponibles para {row.Name}: {imagePaths.Length}.");
         }
 
         SetVirtualMonitorProposal(row, null);
@@ -399,7 +528,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (SelectedVirtualMonitor is null)
         {
-            SetStatusMessage("No monitor is available; connect a monitor and try again.", isError: true);
+            SetStatusMessage("No hay ningún monitor disponible; conecta uno e inténtalo de nuevo.", isError: true);
             return;
         }
 
@@ -415,7 +544,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (!TryGetImagePaths(row.FolderPath, out var imagePaths))
         {
-            row.SetProposal(null, 0, $"Folder not found for {row.MonitorId}.");
+            row.SetProposal(null, 0, $"No se encontró la carpeta de {row.Name}.");
             SetVirtualMonitorProposal(row, null);
             SetStatusMessage(row.ProposalStatus, isError: true);
             return;
@@ -423,14 +552,14 @@ public sealed class MainViewModel : ObservableObject
 
         if (imagePaths.Length == 0)
         {
-            row.SetProposal(null, 0, $"No images found in {row.FolderPath}.");
+            row.SetProposal(null, 0, $"No hay imágenes compatibles en {row.FolderPath}.");
             SetVirtualMonitorProposal(row, null);
             SetStatusMessage(row.ProposalStatus, isError: true);
             return;
         }
 
         var proposedImage = imagePaths[Random.Shared.Next(imagePaths.Length)];
-        row.SetProposal(proposedImage, imagePaths.Length, $"Proposed {Path.GetFileName(proposedImage)} for {row.MonitorId}.");
+        row.SetProposal(proposedImage, imagePaths.Length, $"Propuesta para {row.Name}: {Path.GetFileName(proposedImage)}.");
         SetVirtualMonitorProposal(row, proposedImage);
         SetStatusMessage(row.ProposalStatus);
     }
@@ -511,7 +640,7 @@ public sealed class MainViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(row.FolderPath) || !Directory.Exists(row.FolderPath))
         {
             row.RestoreNextRun(DateTimeOffset.MaxValue);
-            SetStatusMessage($"Folder not found for {row.MonitorId}.", isError: true);
+            SetStatusMessage($"No se encontró la carpeta de {row.Name}.", isError: true);
             return false;
         }
 
@@ -523,7 +652,7 @@ public sealed class MainViewModel : ObservableObject
         if (imagePaths.Length == 0)
         {
             row.RestoreNextRun(DateTimeOffset.MaxValue);
-            SetStatusMessage($"No images found in {row.FolderPath}.", isError: true);
+            SetStatusMessage($"No hay imágenes compatibles en {row.FolderPath}.", isError: true);
             return false;
         }
 
@@ -572,7 +701,7 @@ public sealed class MainViewModel : ObservableObject
             }
             if (isProposal)
             {
-                row.SetProposal(null, imagePaths.Length, $"Applied {Path.GetFileName(chosenImage)} for {row.MonitorId}.");
+                row.SetProposal(null, imagePaths.Length, $"Se aplicó {Path.GetFileName(chosenImage)} en {row.Name}.");
                 SetVirtualMonitorProposal(row, null);
             }
             else
@@ -585,9 +714,7 @@ public sealed class MainViewModel : ObservableObject
             snapshotApplyGate.Release();
         }
 
-        SetStatusMessage(isProposal
-            ? $"Applied {Path.GetFileName(chosenImage)} for {row.MonitorId}."
-            : $"Applied wallpaper for {row.MonitorId}.");
+        SetStatusMessage($"Se aplicó {Path.GetFileName(chosenImage)} en {row.Name}.");
         return true;
     }
 
@@ -619,8 +746,11 @@ public sealed class MainViewModel : ObservableObject
     }
 }
 
+public sealed record IntervalUnitOption(string Value, string Label);
+
 public sealed class MonitorRowViewModel : ObservableObject
 {
+    private static readonly CultureInfo SpanishCulture = CultureInfo.GetCultureInfo("es");
     private readonly MainViewModel owner;
     private readonly IImagePicker imagePicker;
     private readonly SemaphoreSlim applyGate = new(1, 1);
@@ -633,11 +763,13 @@ public sealed class MonitorRowViewModel : ObservableObject
     private int intervalValue;
     private string intervalUnit;
 
-    public MonitorRowViewModel(MainViewModel owner, WallpaperMonitorProfile profile, IImagePicker imagePicker)
+    public MonitorRowViewModel(MainViewModel owner, WallpaperMonitorProfile profile, IImagePicker imagePicker, string name, string displayName)
     {
         this.owner = owner;
         this.imagePicker = imagePicker;
         MonitorId = profile.MonitorId;
+        Name = name;
+        DisplayName = displayName;
         folderPath = profile.FolderPath;
         currentImagePath = profile.LastAppliedImage;
         intervalValue = profile.IntervalValue;
@@ -649,6 +781,10 @@ public sealed class MonitorRowViewModel : ObservableObject
     }
 
     public string MonitorId { get; }
+
+    public string Name { get; }
+
+    public string DisplayName { get; }
 
     public string? FolderPath
     {
@@ -669,7 +805,7 @@ public sealed class MonitorRowViewModel : ObservableObject
 
     public string ProposalActionExplanation => CanCreateProposal
         ? string.Empty
-        : "Choose an existing folder containing at least one supported image.";
+        : "Elige una carpeta que contenga al menos una imagen compatible.";
 
     public string? CurrentImagePath
     {
@@ -730,7 +866,12 @@ public sealed class MonitorRowViewModel : ObservableObject
         }
     }
 
-    public IReadOnlyList<string> IntervalUnits { get; } = new[] { "minutes", "hours", "days" };
+    public IReadOnlyList<IntervalUnitOption> IntervalUnits { get; } = new[]
+    {
+        new IntervalUnitOption("minutes", "minutos"),
+        new IntervalUnitOption("hours", "horas"),
+        new IntervalUnitOption("days", "días")
+    };
 
     public ICommand BrowseFolderCommand { get; }
 
@@ -741,8 +882,35 @@ public sealed class MonitorRowViewModel : ObservableObject
     public DateTimeOffset NextRunAt
     {
         get => nextRunAt;
-        private set => SetProperty(ref nextRunAt, value);
+        private set
+        {
+            if (SetProperty(ref nextRunAt, value))
+            {
+                RefreshNextRunText();
+            }
+        }
     }
+
+    public string NextRunText
+    {
+        get
+        {
+            if (NextRunAt == DateTimeOffset.MaxValue)
+            {
+                return "Sin cambios programados";
+            }
+
+            if (owner.IsPaused)
+            {
+                return "Rotación en pausa";
+            }
+
+            var localTime = NextRunAt.ToLocalTime();
+            return $"Próximo cambio: {localTime.ToString("ddd d MMM", SpanishCulture)}, {localTime:t}";
+        }
+    }
+
+    internal void RefreshNextRunText() => OnPropertyChanged(nameof(NextRunText));
 
     private DateTimeOffset nextRunAt;
 
@@ -759,7 +927,12 @@ public sealed class MonitorRowViewModel : ObservableObject
 
     internal Task ApplyIfDueAsync()
     {
-        return ApplyNowAndRescheduleAsync(onlyIfDue: true);
+        return ApplyNowAndRescheduleAsync(onlyIfDue: true, useProposal: false);
+    }
+
+    internal Task ApplyNextAsync()
+    {
+        return ApplyNowAndRescheduleAsync(useProposal: false);
     }
 
     public void ScheduleNextRun()
@@ -786,7 +959,7 @@ public sealed class MonitorRowViewModel : ObservableObject
         }
     }
 
-    private async Task ApplyNowAndRescheduleAsync(bool onlyIfDue = false)
+    private async Task ApplyNowAndRescheduleAsync(bool onlyIfDue = false, bool useProposal = true)
     {
         await applyGate.WaitAsync();
 
@@ -797,7 +970,7 @@ public sealed class MonitorRowViewModel : ObservableObject
                 return;
             }
 
-            var applied = await owner.ApplyNowAsync(this, useProposal: !onlyIfDue);
+            var applied = await owner.ApplyNowAsync(this, useProposal);
             if (applied)
             {
                 ScheduleNextRun();

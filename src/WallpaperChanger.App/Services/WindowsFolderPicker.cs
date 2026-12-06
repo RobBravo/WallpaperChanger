@@ -11,7 +11,7 @@ public sealed class WindowsFolderPicker : IFolderPicker
         {
             SelectedPath = string.IsNullOrWhiteSpace(initialFolder) ? Environment.CurrentDirectory : initialFolder,
             UseDescriptionForTitle = true,
-            Description = "Select a wallpaper folder"
+            Description = "Elige una carpeta de fondos"
         };
 
         return dialog.ShowDialog() == DialogResult.OK ? dialog.SelectedPath : null;
