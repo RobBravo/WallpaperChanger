@@ -128,6 +128,24 @@ public sealed class PerMonitorWallpaperServiceTests : IDisposable
         public void UseFillPosition() => UsesFill = true;
     }
 
+    [Fact]
+    public async Task Without_a_fallback_the_windows_error_is_reported()
+    {
+        var snapshot = new Dictionary<string, string> { ["one"] = Path.Combine(folder, "any.png") };
+        var failing = new PerMonitorWallpaperService(new RejectingGateway(), fallback: null);
+
+        Assert.Equal("rejected", (await Assert.ThrowsAsync<InvalidOperationException>(() => failing.ApplyAsync(snapshot))).Message);
+    }
+
+    private sealed class RejectingGateway : IDesktopWallpaperGateway
+    {
+        public string? GetWallpaper(string monitorId) => throw new InvalidOperationException("rejected");
+
+        public void SetWallpaper(string monitorId, string imagePath) => throw new InvalidOperationException("rejected");
+
+        public void UseFillPosition() => throw new InvalidOperationException("rejected");
+    }
+
     private sealed class FakeFallback : IWallpaperService
     {
         public int ApplyCount { get; private set; }

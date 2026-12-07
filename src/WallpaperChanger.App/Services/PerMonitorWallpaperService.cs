@@ -5,16 +5,16 @@ using WallpaperChanger.Core.Abstractions;
 namespace WallpaperChanger.App.Services;
 
 /// <summary>
-/// Changes only the monitors whose image is different, and uses the fallback when Windows rejects the
-/// per-monitor API.
+/// Changes only the monitors whose image is different, and uses the fallback, if there is one, when
+/// Windows rejects the per-monitor API.
 /// </summary>
 public sealed class PerMonitorWallpaperService : IWallpaperService
 {
     private readonly IDesktopWallpaperGateway gateway;
-    private readonly IWallpaperService fallback;
+    private readonly IWallpaperService? fallback;
     private readonly SemaphoreSlim applyLock = new(1, 1);
 
-    public PerMonitorWallpaperService(IDesktopWallpaperGateway gateway, IWallpaperService fallback)
+    public PerMonitorWallpaperService(IDesktopWallpaperGateway gateway, IWallpaperService? fallback)
     {
         this.gateway = gateway;
         this.fallback = fallback;
@@ -35,7 +35,7 @@ public sealed class PerMonitorWallpaperService : IWallpaperService
             {
                 ApplyPerMonitor(imagePathsByMonitorId);
             }
-            catch (Exception exception) when (exception is not UnreadableImageException)
+            catch (Exception exception) when (fallback is not null && exception is not UnreadableImageException)
             {
                 await fallback.ApplyAsync(imagePathsByMonitorId, cancellationToken);
             }

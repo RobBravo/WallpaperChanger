@@ -11,7 +11,11 @@ public interface IRunKeyWriter
 
 public interface IStartupRegistration
 {
-    void SetEnabled(bool enabled);
+    /// <summary>Applies the saved choice when the application starts and returns the resulting state.</summary>
+    bool Restore(bool enabled);
+
+    /// <summary>Applies a new choice and returns the resulting state, which Windows may not let the application change.</summary>
+    bool SetEnabled(bool enabled);
 }
 
 public sealed class StartupService : IStartupRegistration
@@ -33,15 +37,19 @@ public sealed class StartupService : IStartupRegistration
         return arguments.Contains(BackgroundArgument, StringComparer.OrdinalIgnoreCase);
     }
 
-    public void SetEnabled(bool enabled)
+    // Registering on every start keeps the path current after the application moves.
+    public bool Restore(bool enabled) => SetEnabled(enabled);
+
+    public bool SetEnabled(bool enabled)
     {
         if (!enabled)
         {
             runKeyWriter.DeleteValue(applicationName);
-            return;
+            return false;
         }
 
         runKeyWriter.SetValue(applicationName, $"\"{executablePath}\" {BackgroundArgument}");
+        return true;
     }
 }
 
