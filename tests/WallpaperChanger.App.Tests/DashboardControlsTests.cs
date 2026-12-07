@@ -148,6 +148,33 @@ public sealed class DashboardControlsTests : IDisposable
     }
 
     [Fact]
+    public async Task Startup_shows_the_state_windows_reports_instead_of_the_saved_choice()
+    {
+        startup.WindowsState = false;
+
+        var vm = await CreateAsync();
+
+        Assert.False(vm.StartWithWindows);
+        Assert.False(vm.IsStatusError);
+    }
+
+    [Fact]
+    public async Task Startup_turned_off_in_windows_explains_where_to_turn_it_on()
+    {
+        startup.WindowsState = false;
+        var vm = await CreateAsync();
+        var changes = new List<string?>();
+        vm.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+
+        vm.StartWithWindows = true;
+
+        Assert.False(vm.StartWithWindows);
+        Assert.Contains(nameof(vm.StartWithWindows), changes);
+        Assert.True(vm.IsStatusError);
+        Assert.Equal("Windows no permitió el cambio. Revisa Configuración > Aplicaciones > Inicio.", vm.StatusMessage);
+    }
+
+    [Fact]
     public async Task Selecting_a_monitor_keeps_the_pause_and_startup_choices()
     {
         uiState.State = new UiState(null, IsPaused: true, StartWithWindows: false);
@@ -268,7 +295,11 @@ public sealed class DashboardControlsTests : IDisposable
 
         public Exception? Failure { get; set; }
 
-        public void SetEnabled(bool enabled)
+        public bool? WindowsState { get; set; }
+
+        public bool Restore(bool enabled) => SetEnabled(enabled);
+
+        public bool SetEnabled(bool enabled)
         {
             if (Failure is not null)
             {
@@ -276,6 +307,7 @@ public sealed class DashboardControlsTests : IDisposable
             }
 
             Enabled = enabled;
+            return WindowsState ?? enabled;
         }
     }
 

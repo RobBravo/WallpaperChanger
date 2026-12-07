@@ -23,7 +23,7 @@ public partial class App : System.Windows.Application
 
         base.OnStartup(e);
 
-        var isBackgroundStart = StartupService.IsBackgroundStart(e.Args);
+        var isBackgroundStart = StartupService.IsBackgroundStart(e.Args) || PackageIdentity.IsStartupTaskActivation();
         singleInstance = new SingleInstance("WallpaperChanger.Activate");
         if (!singleInstance.IsPrimary)
         {
@@ -37,7 +37,9 @@ public partial class App : System.Windows.Application
         }
 
         var executablePath = Environment.ProcessPath ?? throw new InvalidOperationException("Unable to determine the application path.");
-        var startupService = new StartupService(new CurrentUserRunKeyWriter(), "WallpaperChanger", executablePath);
+        IStartupRegistration startupService = PackageIdentity.IsPackaged
+            ? new PackagedStartupService(new WindowsStartupTask())
+            : new StartupService(new CurrentUserRunKeyWriter(), "WallpaperChanger", executablePath);
         var settingsPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "WallpaperChanger",
@@ -53,10 +55,13 @@ public partial class App : System.Windows.Application
             monitorRegistry,
             new PerMonitorWallpaperService(
                 new DesktopWallpaperGateway(),
-                new CompositeWallpaperService(
-                    monitorRegistry,
-                    new CompositeWallpaperRenderer(),
-                    new SystemWallpaperGateway())),
+                // Windows hides the registry and AppData changes of a package from the desktop, which the fallback needs.
+                PackageIdentity.IsPackaged
+                    ? null
+                    : new CompositeWallpaperService(
+                        monitorRegistry,
+                        new CompositeWallpaperRenderer(),
+                        new SystemWallpaperGateway())),
             profile => new ShuffleBagImagePicker(Random.Shared, profile.RemainingImages),
             new WindowsFolderPicker(),
             new JsonUiStateStore(uiStatePath),

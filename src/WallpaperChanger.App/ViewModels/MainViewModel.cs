@@ -138,9 +138,10 @@ public sealed class MainViewModel : ObservableObject
                 return;
             }
 
+            bool result;
             try
             {
-                startup?.SetEnabled(value);
+                result = startup?.SetEnabled(value) ?? value;
             }
             catch (Exception exception)
             {
@@ -148,7 +149,14 @@ public sealed class MainViewModel : ObservableObject
                 return;
             }
 
-            SetProperty(ref startWithWindows, value);
+            startWithWindows = result;
+            // Also raised when nothing changed, so that the check box returns to the real state.
+            OnPropertyChanged();
+            if (result != value)
+            {
+                SetStatusMessage("Windows no permitió el cambio. Revisa Configuración > Aplicaciones > Inicio.", isError: true);
+            }
+
             _ = SaveUiStateAsync();
         }
     }
@@ -316,8 +324,7 @@ public sealed class MainViewModel : ObservableObject
 
         try
         {
-            // Registering on every start also keeps the path current after the application moves.
-            startup?.SetEnabled(startWithWindows);
+            SetProperty(ref startWithWindows, startup?.Restore(startWithWindows) ?? startWithWindows, nameof(StartWithWindows));
         }
         catch (Exception exception)
         {
